@@ -10,14 +10,32 @@ function Install-PackageFromWinget($id) {
     $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + $env:Path
 }
 
+function Test-PythonRuntime($exe, [string[]]$selectors = @()) {
+    # Windows PowerShell 5.1 can treat launcher diagnostics on stderr as errors.
+    # A missing candidate is expected during discovery.
+    $ErrorActionPreference = 'Continue'
+    $path = & $exe @selectors -c 'import sys; print(sys.executable) if (3,11) <= sys.version_info[:2] <= (3,14) else sys.exit(1)' 2>$null
+    if ($LASTEXITCODE -eq 0 -and $path -and (Test-Path -LiteralPath $path -PathType Leaf)) { return $path }
+}
+
 function Find-Python {
-    foreach ($exe in @('py.exe', 'python.exe', "$env:LocalAppData\Programs\Python\Python312\python.exe")) {
-        $command = Get-Command $exe -ErrorAction SilentlyContinue
-        if (-not $command -or $command.Source -like '*\Microsoft\WindowsApps\python.exe') { continue }
-        $selector = @()
-        if ($exe -eq 'py.exe') { $selector = @('-3.12') }
-        $path = & $command.Source @selector -c 'import sys; print(sys.executable) if (3,11) <= sys.version_info[:2] <= (3,14) else sys.exit(1)' 2>$null
-        if ($LASTEXITCODE -eq 0 -and $path) { return $path }
+    $candidates = @((Get-Command python.exe -All -ErrorAction SilentlyContinue).Source)
+    foreach ($tag in '312','313','314','311') {
+        $candidates += "$env:LocalAppData\Programs\Python\Python$tag\python.exe"
+        $candidates += "$env:ProgramFiles\Python$tag\python.exe"
+    }
+    foreach ($exe in $candidates) {
+        if ($exe -and $exe -notlike '*\Microsoft\WindowsApps\python.exe' -and (Test-Path -LiteralPath $exe -PathType Leaf)) {
+            $found = Test-PythonRuntime $exe
+            if ($found) { return $found }
+        }
+    }
+    $launcher = Get-Command py.exe -ErrorAction SilentlyContinue
+    if ($launcher) {
+        foreach ($version in '-3.12','-3.13','-3.14','-3.11') {
+            $found = Test-PythonRuntime $launcher.Source @($version)
+            if ($found) { return $found }
+        }
     }
 }
 
@@ -30,6 +48,7 @@ function Test-Node {
 try {
     $python = Find-Python
     if (-not $python) {
+        Write-Host 'Instalando Python 3.12 pelo winget...'
         Install-PackageFromWinget 'Python.Python.3.12'
         $python = Find-Python
     }
