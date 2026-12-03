@@ -258,15 +258,6 @@ const modelLabel = (item) => item.family === 'FX' ? 'Painel Fixo' : ({
   'FOLHA DE JANELA ABERTURA EXTERNA 60X78MM - DESIGN': 'Giro GR janela 60x78',
 }[item.leaf_system] || item.leaf_system)
 
-const noteOptions = [
-  'ESQUADRIAS EM PVC NA COR BRANCA COM 20 ANOS DE GARANTIA NO PERFIL!',
-  'INCLUSO REMOÇÃO E DESCARTE DAS ESQUADRIAS EXISTENTES.',
-  'INCLUSO SERVIÇOS DE GESSO NA CAIXA DE PERSIANA.',
-  'NÃO INCLUSO SERVIÇO DE ALVENARIA, CASO NECESSÁRIO.',
-  'ESQUADRIAS EM PVC NA COR PRETA COM 20 ANOS DE GARANTIA NO PERFIL!',
-  'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
-]
-
 function ClientCard({ quote, setQuote }) {
   const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: event.target.value }))
   return (
@@ -280,22 +271,17 @@ function ClientCard({ quote, setQuote }) {
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
         <label>Nº do orçamento *<input value={quote.number} onChange={set('number')} /></label>
         <label>Código da obra<input maxLength="100" value={quote.workCode || ''} onChange={set('workCode')} /></label>
-        <label>Empresa<input placeholder="Ex.: Fenster" maxLength="200" value={quote.project} onChange={set('project')} /></label>
-        <fieldset className="span-4"><legend>Observações do orçamento</legend>
-          {noteOptions.map(note => <label key={note}><input type="checkbox"
-            checked={(quote.selectedNotes || []).includes(note)}
-            onChange={e => {
-              const checked = e.target.checked
-              setQuote(prev => ({ ...prev, selectedNotes: checked ? [...(prev.selectedNotes || []), note] : prev.selectedNotes.filter(value => value !== note) }))
-            }} />{note}</label>)}
-        </fieldset>
-        <label className="span-4">Observações<textarea value={quote.notes} onChange={set('notes')} /></label>
+        <label>Empresa<input maxLength="200" value={quote.project} onChange={set('project')} /></label>
       </div>
     </section>
   )
 }
 
 function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, onAddGr, onAddFixo, onEdit, calculated }) {
+  const costDialog = useRef(null)
+  const [costId, setCostId] = useState(null)
+  const costIndex = items.findIndex(item => item.id === costId)
+  const quantity = items[costIndex]?.quantity
   return (
     <section className="card items-card">
       <div className="section-head">
@@ -320,12 +306,11 @@ function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, o
                 <td>{item.shutter?.mode && item.shutter.mode !== 'SEM PERSIANA' ? item.shutter.mode : (item.shutter_enabled ? 'Legado' : 'Não')}</td>
                 <td><span className={calculated ? "status" : "status-pending"}>{calculated ? "● Calculado" : "Não calculado"}</span></td>
                 <td>
-                  {results?.[index] && <details><summary>Ver custos</summary>
-                    <table><thead><tr><th>Grupo</th><th>Uma unidade</th><th>Total ({item.quantity} un.)</th></tr></thead>
-                      <tbody>{Object.entries(results[index].cost_by_group || {}).map(([group, value]) =>
-                        <tr key={group}><th>{group}</th><td>{money(value)}</td><td>{money(value * item.quantity)}</td></tr>)}</tbody></table>
-                  </details>}
                   <button className="icon-btn" title="Editar" onClick={() => onEdit(item)}>✎</button>
+                  <button className="icon-btn" title="Ver custos" aria-label={`Ver custos do item ${index + 1}`} disabled={!results?.[index]} onClick={() => {
+                    setCostId(item.id)
+                    costDialog.current.showModal()
+                  }}>$</button>
                   <button className="icon-btn" title="Copiar item" aria-label="Copiar item" onClick={() => onCopy(item)}>⧉</button>
                   <button className="icon-btn danger" title="Excluir" onClick={() => onRemove(item.id)}>⌫</button>
                 </td>
@@ -334,6 +319,13 @@ function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, o
           </tbody>
         </table>
       </div>
+      <dialog ref={costDialog} aria-labelledby="item-cost-title" style={{width: 'min(32rem, 90vw)', border: 0, borderRadius: '12px'}}>
+        <h2 id="item-cost-title">Custos do item {costIndex + 1}</h2>
+        <table><thead><tr><th>Grupo</th><th>Uma unidade</th><th>Total ({quantity} un.)</th></tr></thead>
+          <tbody>{Object.entries(results?.[costIndex]?.cost_by_group || {}).map(([group, value]) =>
+            <tr key={group}><th>{group}</th><td>{money(value)}</td><td>{money(value * quantity)}</td></tr>)}</tbody></table>
+        <button className="secondary" onClick={() => costDialog.current.close()}>Fechar</button>
+      </dialog>
       <div className="table-footer">Exibindo {items.length} de {items.length} itens</div>
     </section>
   )
@@ -815,10 +807,17 @@ export default function App() {
   })
   const [quote, setQuote] = useState(() => {
     const saved = localStorage.getItem('software-esquadrias-quote')
-    return saved ? JSON.parse(saved) : {
-      client: '', phone: '', city: '', date: new Date().toLocaleDateString('sv-SE'),
-      number: '', project: '', notes: '',
+    const draft = saved ? JSON.parse(saved) : {}
+    const demoFields = {
+      client: 'João da Silva Construções Ltda.', phone: '(51) 99999-0000',
+      project: 'Obra piloto — Dell Amanda', notes: 'Pedido de validação da Engine CR e plano de compra.',
     }
+    if (Object.entries(demoFields).some(([key, value]) => draft[key] === value)) {
+      for (const [key, value] of Object.entries({ ...demoFields, city: 'Gravataí - RS', number: '000001/2026' })) {
+        if (draft[key] === value) draft[key] = ''
+      }
+    }
+    return { client: '', phone: '', project: '', city: '', number: '', date: new Date().toLocaleDateString('sv-SE'), ...draft }
   })
   const [section, setSection] = useState('home')
   const sectionHeading = useRef(null)

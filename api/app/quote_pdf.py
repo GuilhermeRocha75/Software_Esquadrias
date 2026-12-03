@@ -16,6 +16,16 @@ from .production_images import ImageSelector, image_metadata, model_identity
 from .production_schemas import TechnicalInput
 
 
+STANDARD_NOTES = (
+    'ESQUADRIAS EM PVC NA COR BRANCA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'INCLUSO REMOÇÃO E DESCARTE DAS ESQUADRIAS EXISTENTES.',
+    'INCLUSO SERVIÇOS DE GESSO NA CAIXA DE PERSIANA.',
+    'NÃO INCLUSO SERVIÇO DE ALVENARIA, CASO NECESSÁRIO.',
+    'ESQUADRIAS EM PVC NA COR PRETA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
+)
+
+
 class QuoteLine(BaseModel):
     technical: TechnicalInput
     label: str = Field(max_length=100)
@@ -116,9 +126,13 @@ def render_quote(payload, store=None, directory=None):
     totals = [("Esquadrias", subtotal), ("Instalação", payload.installation), ("Total do orçamento", subtotal + payload.installation)]
     story.append(KeepTogether([table([[paragraph(k, 11, True), paragraph(money(v), 11, True)] for k, v in totals], [119, 55])]))
     for label, value in [("Condições de pagamento", payload.payment), ("Prazo de entrega", payload.delivery),
-                         ("Validade", payload.validity), ("Observações", payload.notes)]:
+                         ("Validade", payload.validity)]:
         if value:
             story.extend([Spacer(1, 6), paragraph(label, 10, True), paragraph(value)])
+    story.extend([Spacer(1, 6), paragraph("Observações", 10, True)])
+    for note in dict.fromkeys((*STANDARD_NOTES, *payload.notes.splitlines())):
+        if note.strip():
+            story.append(paragraph(note))
     def footer(canvas, document):
         canvas.setFont("Helvetica", 8)
         canvas.drawString(17*mm, 10*mm, "Croquis ilustrativos, sem escala.")

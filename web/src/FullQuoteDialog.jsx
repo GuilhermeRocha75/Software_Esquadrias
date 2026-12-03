@@ -83,7 +83,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       payload = JSON.stringify({
         company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
-        date: (quote.date || '').split('-').reverse().join('/'), notes: [...(quote.selectedNotes || []), quote.notes].filter(Boolean).join('\n'),
+        date: (quote.date || '').split('-').reverse().join('/'), notes: quote.notes || '',
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({
           technical: entry.technical_input, label: request.context.item_labels[i].label, finish: entry.finish_key,
