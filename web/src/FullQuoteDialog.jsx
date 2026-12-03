@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { calculateQuote } from './commercialQuote.js'
 import { buildProductionLayoutRequest, DEMO_COMPANY_ID, selectedProfileColor } from './productionOrderRequest.js'
 import CommercialQuote from './CommercialQuote.jsx'
-import { isDialogBackdropClick } from './dialogBackdrop.js'
 import './full-quote.css'
 
 const company = import.meta.env.VITE_COMPANY_ID || DEMO_COMPANY_ID
@@ -84,7 +83,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       payload = JSON.stringify({
         company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
-        date: (quote.date || '').split('-').reverse().join('/'), notes: quote.notes,
+        date: (quote.date || '').split('-').reverse().join('/'), notes: [...(quote.selectedNotes || []), quote.notes].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({
           technical: entry.technical_input, label: request.context.item_labels[i].label, finish: entry.finish_key,
@@ -94,7 +93,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
     } catch (err) { message = err.message }
   }
   return <dialog ref={dialog} className="full-quote-dialog" aria-labelledby="quote-pdf-title" onCancel={close}
-    onClick={event => { if (isDialogBackdropClick(event)) close() }}>
+    >
     <div className="modal-head"><div><strong id="quote-pdf-title">Orçamento completo em PDF</strong>
       <span>{quote.client} · {quote.number}</span></div><button autoFocus onClick={close} aria-label="Fechar">×</button></div>
     <div className="full-quote-body">

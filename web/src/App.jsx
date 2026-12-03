@@ -1,3 +1,4 @@
+import ProfileColorField from './ProfileColorField'
 import { groups, MaterialOrders } from './MaterialOrders'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -257,6 +258,15 @@ const modelLabel = (item) => item.family === 'FX' ? 'Painel Fixo' : ({
   'FOLHA DE JANELA ABERTURA EXTERNA 60X78MM - DESIGN': 'Giro GR janela 60x78',
 }[item.leaf_system] || item.leaf_system)
 
+const noteOptions = [
+  'ESQUADRIAS EM PVC NA COR BRANCA COM 20 ANOS DE GARANTIA NO PERFIL!',
+  'INCLUSO REMOÇÃO E DESCARTE DAS ESQUADRIAS EXISTENTES.',
+  'INCLUSO SERVIÇOS DE GESSO NA CAIXA DE PERSIANA.',
+  'NÃO INCLUSO SERVIÇO DE ALVENARIA, CASO NECESSÁRIO.',
+  'ESQUADRIAS EM PVC NA COR PRETA COM 20 ANOS DE GARANTIA NO PERFIL!',
+  'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
+]
+
 function ClientCard({ quote, setQuote }) {
   const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: event.target.value }))
   return (
@@ -270,14 +280,22 @@ function ClientCard({ quote, setQuote }) {
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
         <label>Nº do orçamento *<input value={quote.number} onChange={set('number')} /></label>
         <label>Código da obra<input maxLength="100" value={quote.workCode || ''} onChange={set('workCode')} /></label>
-        <label>Obra<input maxLength="200" value={quote.project} onChange={set('project')} /></label>
+        <label>Empresa<input placeholder="Ex.: Fenster" maxLength="200" value={quote.project} onChange={set('project')} /></label>
+        <fieldset className="span-4"><legend>Observações do orçamento</legend>
+          {noteOptions.map(note => <label key={note}><input type="checkbox"
+            checked={(quote.selectedNotes || []).includes(note)}
+            onChange={e => {
+              const checked = e.target.checked
+              setQuote(prev => ({ ...prev, selectedNotes: checked ? [...(prev.selectedNotes || []), note] : prev.selectedNotes.filter(value => value !== note) }))
+            }} />{note}</label>)}
+        </fieldset>
         <label className="span-4">Observações<textarea value={quote.notes} onChange={set('notes')} /></label>
       </div>
     </section>
   )
 }
 
-function ItemsTable({ items, onRemove, onCopy, onAddCR, onAddMaximAr, onAddGr, onAddFixo, onEdit, calculated }) {
+function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, onAddGr, onAddFixo, onEdit, calculated }) {
   return (
     <section className="card items-card">
       <div className="section-head">
@@ -302,6 +320,11 @@ function ItemsTable({ items, onRemove, onCopy, onAddCR, onAddMaximAr, onAddGr, o
                 <td>{item.shutter?.mode && item.shutter.mode !== 'SEM PERSIANA' ? item.shutter.mode : (item.shutter_enabled ? 'Legado' : 'Não')}</td>
                 <td><span className={calculated ? "status" : "status-pending"}>{calculated ? "● Calculado" : "Não calculado"}</span></td>
                 <td>
+                  {results?.[index] && <details><summary>Ver custos</summary>
+                    <table><thead><tr><th>Grupo</th><th>Uma unidade</th><th>Total ({item.quantity} un.)</th></tr></thead>
+                      <tbody>{Object.entries(results[index].cost_by_group || {}).map(([group, value]) =>
+                        <tr key={group}><th>{group}</th><td>{money(value)}</td><td>{money(value * item.quantity)}</td></tr>)}</tbody></table>
+                  </details>}
                   <button className="icon-btn" title="Editar" onClick={() => onEdit(item)}>✎</button>
                   <button className="icon-btn" title="Copiar item" aria-label="Copiar item" onClick={() => onCopy(item)}>⧉</button>
                   <button className="icon-btn danger" title="Excluir" onClick={() => onRemove(item.id)}>⌫</button>
@@ -451,13 +474,18 @@ function MaximArModal({ onClose, onSave, options, item }) {
     onSave({ ...form, family: 'MAXIM_AR', id: item?.id || crypto.randomUUID() })
   }
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Maxim-Ar' : 'Inserir Modelo Maxim-Ar'}</strong><span>Fase 3B conectada à MX_ENGINE_0.3.0</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
@@ -593,20 +621,25 @@ function GrModal({ onClose, onSave, options, item }) {
     })
   }
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Giro GR' : 'Inserir Modelo Giro GR'}</strong><span>Fase 25 final · GR_ENGINE_0.25.0</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Folhas<select value={form.leaf_count} onChange={set('leaf_count')}>{options.leaf_counts.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="span-2">Tipo físico da folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+            <label className="span-2">Tipo físico da folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{form.application === 'JANELA' && row.value.includes('60X104') ? row.label.replace(/porta/i, 'Janela') : row.label}</option>)}</select></label>
             <label>Aplicação comercial<select value={form.application} onChange={set('application')}>{options.applications.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Preenchimento<select value={form.panel_mode} onChange={set('panel_mode')}>{options.panel_modes.map((value) => <option key={value}>{value}</option>)}</select></label>
             {form.panel_mode === 'SUPERIOR VIDRO/INFERIOR PAINEL' && <label>Divisão desde a base (mm)<input type="number" min="1" value={form.mixed_split_from_bottom_mm || ''} onChange={set('mixed_split_from_bottom_mm')} /></label>}
@@ -714,13 +747,18 @@ function AddItemModal({ onClose, onSave, options, item }) {
   const shutterActive = form.shutter?.mode && form.shutter.mode !== 'SEM PERSIANA'
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Correr' : 'Inserir Modelo Correr'}</strong><span>Configuração técnica CR conectada à Engine</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
 
           <FieldSection title="Medidas e sistema">
@@ -778,14 +816,13 @@ export default function App() {
   const [quote, setQuote] = useState(() => {
     const saved = localStorage.getItem('software-esquadrias-quote')
     return saved ? JSON.parse(saved) : {
-      client: 'João da Silva Construções Ltda.', phone: '(51) 99999-0000', city: 'Gravataí - RS', date: new Date().toISOString().slice(0, 10),
-      number: '000001/2026', project: 'Obra piloto — Dell Amanda', notes: 'Pedido de validação da Engine CR e plano de compra.',
+      client: '', phone: '', city: '', date: new Date().toLocaleDateString('sv-SE'),
+      number: '', project: '', notes: '',
     }
   })
   const [section, setSection] = useState('home')
   const sectionHeading = useRef(null)
   useEffect(() => { if (section !== 'home') sectionHeading.current?.focus() }, [section])
-  const [activeTab, setActiveTab] = useState('Custo por Grupo')
   const [data, setData] = useState(null)
   const calculationVersion = useRef(0)
   const [loading, setLoading] = useState(false)
@@ -830,7 +867,7 @@ export default function App() {
     if (!nextItems.length) { setData(null); setError(''); setLoading(false); return }
     setLoading(true); setError(''); setData(null)
     try {
-      const payload = { items: nextItems.map(({ id, ...item }) => ({ ...item, family: item.family || 'CR' })) }
+      const payload = { items: nextItems.map(({ id, profileColor, finish_key, ...item }) => ({ ...item, family: item.family || 'CR' })) }
       const response = await fetch(`${API_URL}/api/v1/purchase-plans/calculate-all`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
       })
@@ -927,8 +964,7 @@ export default function App() {
               <ClientCard quote={quote} setQuote={setQuote} />
               <div className="section-footer"><span>Os dados são salvos automaticamente neste navegador.</span><button className="primary" onClick={() => setSection('items')}>Continuar para itens →</button></div>
             </> : <>
-              <ItemsTable items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
-              <Analysis data={data} activeTab={activeTab} setActiveTab={setActiveTab} />
+              <ItemsTable results={data?.items} items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
               <div className="section-footer"><button className="primary" onClick={() => setFullQuoteOpen(true)}>Visualizar Orçamento Completo</button><button className="secondary" onClick={() => setProductionOrderOpen(true)}>Ordem de Produção de Conferência</button></div>
             </>}
           </div>}

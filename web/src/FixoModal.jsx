@@ -1,3 +1,4 @@
+import ProfileColorField from './ProfileColorField'
 import { useState } from 'react'
 
 export const fixoDefaults = {
@@ -28,10 +29,15 @@ export default function FixoModal({ onClose, onSave, options, item }) {
     if (![form.vertical_transoms, form.horizontal_transoms].every((value) => Number.isInteger(value) && value >= 0)) return setValidation('Informe quantidades inteiras de travessas.')
     onSave({ ...form, family: 'FX', id: item?.id || crypto.randomUUID() })
   }
-  return <div className="modal-backdrop" onClick={onClose}>
+  return <div className="modal-backdrop">
     <form className="modal modal-large" onSubmit={save} onClick={(event) => event.stopPropagation()}>
       <div className="modal-head"><div><strong>{item ? 'Editar Modelo Fixo' : 'Inserir Modelo Fixo'}</strong><span>Painel com vidro e divisões iguais</span></div><button type="button" className="icon-button" onClick={onClose}>×</button></div>
-      <div className="modal-scroll">
+      <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
         {validation && <div className="error-banner">{validation}</div>}
         <section className="field-section"><h3 className="field-section-title">Dimensões</h3><div className="modal-grid">
           <label>Largura (mm)<input type="number" required min="1" step="any" value={form.width_mm} onChange={set('width_mm')} /></label>
