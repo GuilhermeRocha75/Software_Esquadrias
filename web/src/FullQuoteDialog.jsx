@@ -62,6 +62,15 @@ function PdfActions({ payload, apiUrl, number }) {
   </div>
 }
 
+const noteOptions = [
+    'ESQUADRIAS EM PVC NA COR BRANCA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'INCLUSO REMOÇÃO E DESCARTE DAS ESQUADRIAS EXISTENTES.',
+    'INCLUSO SERVIÇOS DE GESSO NA CAIXA DE PERSIANA.',
+    'NÃO INCLUSO SERVIÇO DE ALVENARIA, CASO NECESSÁRIO.',
+    'ESQUADRIAS EM PVC NA COR PRETA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
+]
+
 export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel }) {
   const dialog = useRef(null)
   useEffect(() => {
@@ -72,6 +81,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
   const result = calculateQuote(items, data?.items, quote.commercial)
   const options = quote.fullPdf || {}
   const update = (key, value) => setQuote(old => ({ ...old, fullPdf: { ...old.fullPdf, [key]: value } }))
+  const selectedNotes = options.selectedNotes ?? quote.selectedNotes ?? []
   const colors = options.colors || {}
   let payload = null
   let message = ''
@@ -83,7 +93,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       payload = JSON.stringify({
         company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
-        date: (quote.date || '').split('-').reverse().join('/'), notes: quote.notes || '',
+        date: (quote.date || '').split('-').reverse().join('/'), notes: [...noteOptions.filter(note => selectedNotes.includes(note)), quote.notes].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({
           technical: entry.technical_input, label: request.context.item_labels[i].label, finish: entry.finish_key,
@@ -100,6 +110,13 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       <CommercialQuote items={items} data={data} quote={quote} setQuote={setQuote} money={money} modelLabel={modelLabel} />
       <div className="form-grid">{[['payment', 'Condições de pagamento'], ['delivery', 'Prazo de entrega'], ['validity', 'Validade']].map(([key, label]) =>
         <label key={key}>{label}<input maxLength={500} value={options[key] || ''} onChange={e => update(key, e.target.value)} /></label>)}</div>
+      <fieldset><legend>Observações do orçamento</legend>
+        {noteOptions.map(note => <label key={note} style={{display: 'flex', gap: '0.5rem', marginBlock: '0.5rem'}}>
+          <input type="checkbox" checked={selectedNotes.includes(note)} onChange={event =>
+            update('selectedNotes', event.target.checked ? [...selectedNotes, note] : selectedNotes.filter(value => value !== note))} />
+          {note}
+        </label>)}
+      </fieldset>
       <div className="table-scroll"><table><thead><tr><th>Item</th><th>Medidas (mm)</th><th>Qtd.</th><th>Cor do croqui</th><th>Total</th></tr></thead>
         <tbody>{items.map((item, i) => <tr key={item.id}><td>{i + 1} · {item.family || 'CR'}</td><td>{item.width_mm} × {item.height_mm}</td><td>{item.quantity}</td>
           <td><select aria-label={'Cor do croqui do item ' + (i + 1)} value={selectedProfileColor(colors[item.id] || item.finish_key)}
