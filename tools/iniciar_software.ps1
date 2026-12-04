@@ -40,7 +40,9 @@ function Wait-Ready([scriptblock]$probe, [Diagnostics.Process]$process, [string]
     $deadline = (Get-Date).AddSeconds(60)
     do {
         if (& $probe) { return }
-        if ($process.HasExited) { throw "$name encerrou antes de ficar pronto (exit code $($process.ExitCode)). Consulte .run\$name.err.log." }
+        if ($process.HasExited) {
+            Get-Content -LiteralPath (Join-Path $runRoot "$name.err.log") -Tail 20 -ErrorAction SilentlyContinue | Out-Host
+            throw "$name encerrou antes de ficar pronto (exit code $($process.ExitCode)). Consulte .run\$name.err.log." }
         Start-Sleep -Milliseconds 500
     } while ((Get-Date) -lt $deadline)
     throw "$name não respondeu em 60 segundos. Consulte os logs em .run."
@@ -51,7 +53,7 @@ try {
     $node = Get-Command node.exe -ErrorAction SilentlyContinue
     $npm = Get-Command npm.cmd -ErrorAction SilentlyContinue
     if (-not $node -or -not $npm) { throw 'Node.js e npm.cmd devem estar instalados e disponíveis no PATH.' }
-    & $pythonPath -c 'import uvicorn, fastapi'
+    & $pythonPath -c 'import uvicorn; from api.app.main import app'
     if ($LASTEXITCODE -ne 0) { throw 'Dependências Python ausentes. Execute .venv\Scripts\python.exe -m pip install -r api\requirements.txt.' }
     if (-not (Test-Path -LiteralPath $vitePath -PathType Leaf)) {
         Write-Host 'Instalando dependências Web pelo lockfile (npm ci)...'
@@ -93,7 +95,7 @@ try {
     else {
         if (Test-PortBusy $apiPort) { throw "Porta $apiPort ocupada por outro serviço; a API não será duplicada." }
         Write-Host 'Iniciando API local...'
-        $apiProcess = Start-Process -FilePath $pythonPath -ArgumentList @('-m','uvicorn','api.app.main:app','--reload','--host','127.0.0.1','--port',"$apiPort") -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runRoot 'api.out.log') -RedirectStandardError (Join-Path $runRoot 'api.err.log') -PassThru
+        $apiProcess = Start-Process -FilePath $pythonPath -ArgumentList @('-m','uvicorn','api.app.main:app','--host','127.0.0.1','--port',"$apiPort") -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runRoot 'api.out.log') -RedirectStandardError (Join-Path $runRoot 'api.err.log') -PassThru
         $manifest.api = @{ pid = $apiProcess.Id; started_utc = $apiProcess.StartTime.ToUniversalTime().ToString('o') }
         $manifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $manifestPath -Encoding UTF8
         Wait-Ready { Test-ApiReady } $apiProcess 'api'
