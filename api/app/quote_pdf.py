@@ -116,9 +116,13 @@ def render_quote(payload, store=None, directory=None):
     totals = [("Esquadrias", subtotal), ("Instalação", payload.installation), ("Total do orçamento", subtotal + payload.installation)]
     story.append(KeepTogether([table([[paragraph(k, 11, True), paragraph(money(v), 11, True)] for k, v in totals], [119, 55])]))
     for label, value in [("Condições de pagamento", payload.payment), ("Prazo de entrega", payload.delivery),
-                         ("Validade", payload.validity), ("Observações", payload.notes)]:
+                         ("Validade", payload.validity)]:
         if value:
             story.extend([Spacer(1, 6), paragraph(label, 10, True), paragraph(value)])
+    notes = list(dict.fromkeys(line.strip() for line in payload.notes.splitlines() if line.strip()))
+    if notes:
+        story.extend([Spacer(1, 6), paragraph("Observações", 10, True)])
+        story.extend(paragraph(note) for note in notes)
     def footer(canvas, document):
         canvas.setFont("Helvetica", 8)
         canvas.drawString(17*mm, 10*mm, "Croquis ilustrativos, sem escala.")

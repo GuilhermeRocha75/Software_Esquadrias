@@ -21,7 +21,7 @@ export function buildProductionLayoutRequest(items, quote, selectedIds, metadata
     if (node && typeof node === 'object') Object.values(node).forEach(finite)
   }
   const entries = selected.map((item) => {
-    const { id, finish_key, ...technical } = item
+    const { id, finish_key, profileColor, ...technical } = item
     const label = labels.find((entry) => entry.item_id === id).label
     technical.family = technical.family || 'CR' // Compatibilidade do cadastro anterior.
     if (!['CR', 'MAXIM_AR', 'GR', 'FX'].includes(technical.family)) throw new Error(`Item ${label}: modelo não suportado na OP de conferência.`)

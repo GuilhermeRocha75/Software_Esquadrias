@@ -1,0 +1,19 @@
+name: esquadrias-demo
+services:
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: esquadrias_demo
+      POSTGRES_PASSWORD: ${ESQUADRIAS_DEMO_PASSWORD:?}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - dados:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d esquadrias_demo"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+volumes:
+  dados:

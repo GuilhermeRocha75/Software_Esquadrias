@@ -1,0 +1,12 @@
+[
+  {
+    "company": "Fenster",
+    "username": "adm1",
+    "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$o6ZFyDJrMnOeXKvnFhNneA$8F12XFwxHnmo1K7xbo0cuNE9NGt2B9C0aIQUjRPsv4Y"
+  },
+  {
+    "company": "Menster",
+    "username": "adm2",
+    "password_hash": "$argon2id$v=19$m=65536,t=3,p=4$BRMIeOFLKh3xV9NR2vkjNg$mOq4HuSMFPtBwIdFzFSksDJoYjg423UGhZYoFBRv2r8"
+  }
+]

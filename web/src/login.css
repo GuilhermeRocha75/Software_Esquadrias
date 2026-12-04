@@ -1,0 +1,6 @@
+.login-page { min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #edf2f6; }
+.login-card { width: min(100%, 380px); padding: 32px; display: grid; gap: 18px; background: white; border: 1px solid #d4dfe7; border-radius: 16px; box-shadow: 0 12px 40px #16345214; }
+.login-card h1 { margin: 0; color: #17354c; }
+.login-card label { display: grid; gap: 6px; }
+.login-card input, .customer-directory select { padding: 10px; border: 1px solid #9aaebc; border-radius: 6px; }
+.customer-directory { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
