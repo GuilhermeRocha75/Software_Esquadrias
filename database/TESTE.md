@@ -1,6 +1,6 @@
 # Teste de login e clientes
 
-No Windows, feche a instância anterior com PARAR_SOFTWARE.bat. Em uma instalação nova, execute INSTALAR_SOFTWARE.bat. Com o Docker Desktop em execução (contêineres Linux), abra INICIAR_TESTE_BANCO.bat. Na primeira execução o Docker baixa o PostgreSQL 16. O volume dados preserva os cadastros ao reiniciar.
+No Windows, instale o servidor nativo pelo PowerShell com winget install --exact --id PostgreSQL.PostgreSQL.16 --interactive. No assistente, instale PostgreSQL Server, escolha uma senha para postgres e mantenha a porta 5432. Se usar outra porta, defina ESQUADRIAS_PG_PORT. Em uma instalação nova do software, execute INSTALAR_SOFTWARE.bat. Feche uma instância anterior com PARAR_SOFTWARE.bat e abra INICIAR_SOFTWARE.bat. Na primeira configuração, informe a senha do postgres. O iniciador cria o usuário da aplicação e o banco esquadrias_demo. A credencial da aplicação fica protegida pelo Windows no perfil do usuário. A migração de cadastros de um volume Docker anterior exige backup e restauração.
 
 Entre com adm1 para Fenster ou adm2 para Menster usando as senhas de teste combinadas. Em Cadastro de Cliente, preencha os dados e clique em Salvar cliente. Abra outra janela privada e entre como a outra empresa. A carteira deve estar vazia no primeiro acesso. As duas empresas podem salvar o mesmo CPF/CNPJ. Use Sair para trocar a conta.
 
