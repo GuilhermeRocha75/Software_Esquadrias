@@ -68,7 +68,19 @@ try {
     # OP B1/B2: manifesta imagens privadas para o processo filho da API.
     # Nunca copiar croquis, manifests ou PDFs para um diretório versionado.
     $opManifest = Join-Path $projectRoot '.private\op-b1\images\manifest.json'
+    $backup = Join-Path $projectRoot 'croquis_backup.zip'
+    $stamp = Join-Path $runRoot 'croquis-backup.sha256'
     $opPreviouslyReady = Test-ApiReady
+    if (Test-Path -LiteralPath $backup -PathType Leaf) {
+        $digest = (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash
+        $installed = if (Test-Path -LiteralPath $stamp) { (Get-Content -LiteralPath $stamp -Raw).Trim() }
+        if ($installed -ne $digest -or -not (Test-Path -LiteralPath $opManifest)) {
+            & $pythonPath (Join-Path $projectRoot 'tools\restaurar_croquis.py')
+            if ($LASTEXITCODE -ne 0) { throw 'Falha ao atualizar os croquis do backup.' }
+            if ($opPreviouslyReady) { throw 'Croquis atualizados. Execute PARAR_SOFTWARE.bat e depois INICIAR_SOFTWARE.bat para carregar as novas imagens.' }
+            Set-Content -LiteralPath $stamp -Value $digest -Encoding ASCII
+        }
+    }
     if (Test-Path -LiteralPath $opManifest -PathType Leaf) {
         try {
             $manifestData = Get-Content -LiteralPath $opManifest -Raw | ConvertFrom-Json
