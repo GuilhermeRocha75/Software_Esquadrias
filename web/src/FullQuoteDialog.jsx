@@ -1,6 +1,7 @@
+import { colors } from './ProfileColorField.jsx'
 import { useEffect, useRef, useState } from 'react'
 import { calculateQuote } from './commercialQuote.js'
-import { buildProductionLayoutRequest, DEMO_COMPANY_ID, selectedProfileColor } from './productionOrderRequest.js'
+import { buildProductionLayoutRequest, DEMO_COMPANY_ID } from './productionOrderRequest.js'
 import CommercialQuote from './CommercialQuote.jsx'
 import './full-quote.css'
 
@@ -71,7 +72,7 @@ const noteOptions = [
     'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
 ]
 
-export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel }) {
+export default function FullQuoteDialog({ onColorChange, quote, setQuote, items, data, apiUrl, close, money, modelLabel }) {
   const dialog = useRef(null)
   useEffect(() => {
     const node = dialog.current
@@ -82,14 +83,12 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
   const options = quote.fullPdf || {}
   const update = (key, value) => setQuote(old => ({ ...old, fullPdf: { ...old.fullPdf, [key]: value } }))
   const selectedNotes = options.selectedNotes ?? quote.selectedNotes ?? []
-  const colors = options.colors || {}
   let payload = null
   let message = ''
   if (!result) message = 'Recalcule o pedido para gerar o documento com os valores atuais.'
   else {
     try {
-      const metadata = Object.fromEntries(items.map(item => [item.id, { finishKey: colors[item.id] || item.finish_key }]))
-      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, company)
+      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), {}, company)
       payload = JSON.stringify({
         company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
@@ -119,8 +118,8 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       </fieldset>
       <div className="table-scroll"><table><thead><tr><th>Item</th><th>Medidas (mm)</th><th>Qtd.</th><th>Cor do croqui</th><th>Total</th></tr></thead>
         <tbody>{items.map((item, i) => <tr key={item.id}><td>{i + 1} · {item.family || 'CR'}</td><td>{item.width_mm} × {item.height_mm}</td><td>{item.quantity}</td>
-          <td><select aria-label={'Cor do croqui do item ' + (i + 1)} value={selectedProfileColor(colors[item.id] || item.finish_key)}
-            onChange={e => update('colors', { ...colors, [item.id]: e.target.value })}><option value="BRANCO">Branco</option><option value="PRETO">Preto</option></select></td>
+          <td><select aria-label={'Cor do croqui do item ' + (i + 1)} value={item.profileColor || item.finish_key || 'BRANCO'}
+            onChange={e => onColorChange(item.id, e.target.value)}>{colors.map(color => <option key={color}>{color}</option>)}</select></td>
           <td>{result ? money(result.rows[i].total) : '—'}</td></tr>)}</tbody></table></div>
       {result && <div className="summary-line"><span>Total com instalação</span><strong>{money(result.total)}</strong></div>}
       {message && <p role="status">{message}</p>}

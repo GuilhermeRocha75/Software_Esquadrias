@@ -1,4 +1,4 @@
-import ProfileColorField from './ProfileColorField'
+import ProfileColorField, { withProfileColor } from './ProfileColorField'
 import { groups, MaterialOrders } from './MaterialOrders'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
@@ -803,7 +803,10 @@ function AddItemModal({ onClose, onSave, options, item }) {
 export default function App() {
   const [items, setItems] = useState(() => {
     const saved = localStorage.getItem('software-esquadrias-items')
-    return saved ? JSON.parse(saved) : initialItems
+    if (!saved) return initialItems
+    const previousColors = JSON.parse(localStorage.getItem('software-esquadrias-quote') || '{}')?.fullPdf?.colors || {}
+    return JSON.parse(saved).map(item => item.profileColor || !previousColors[item.id]
+      ? item : withProfileColor(item, previousColors[item.id]))
   })
   const [quote, setQuote] = useState(() => {
     const saved = localStorage.getItem('software-esquadrias-quote')
@@ -971,7 +974,7 @@ export default function App() {
         </div>
       </main>
       <ProductionOrderDialog open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+      {fullQuoteOpen && <FullQuoteDialog onColorChange={(id, color) => setItems(current => current.map(item => item.id === id ? withProfileColor(item, color) : item))} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'
