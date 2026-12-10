@@ -201,3 +201,28 @@ def change_password(data: PasswordChange, authorization: str = Header(), member=
     db.execute("""DELETE FROM login_sessions s USING company_memberships m
         WHERE s.membership_id=m.id AND m.user_id=%s AND token_digest<>%s""",
         (member["user_id"], digest(authorization.split()[1])))
+
+@router.get("/customer-next-code")
+def next_customer_code(member=Depends(session), db=Depends(connection)):
+    return db.execute("SELECT next_customer+1 AS code FROM companies WHERE id=%s",
+                      (member["company_id"],)).fetchone()
+
+
+@router.put("/employees/{membership_id}")
+def edit_employee(membership_id: UUID, data: Employee, member=Depends(manager), db=Depends(connection)):
+    row = db.execute("""SELECT u.id,u.username FROM company_memberships m JOIN app_users u ON u.id=m.user_id
+        WHERE m.id=%s AND m.company_id=%s AND NOT EXISTS (SELECT 1 FROM company_memberships other
+        WHERE other.user_id=u.id AND other.company_id<>m.company_id) FOR UPDATE OF u""",
+        (membership_id, member["company_id"])).fetchone()
+    if not row:
+        raise HTTPException(404, "Usuário não disponível para edição.")
+    username = row["username"] if data.login == row["username"].split("@")[0] else f"{data.login}@{member['slug']}"
+    try:
+        db.execute("UPDATE app_users SET name=%s,username=%s,password_hash=coalesce(%s,password_hash) WHERE id=%s",
+                   (data.name, username, passwords.hash(data.password) if data.password else None, row["id"]))
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(409, "Este login já está cadastrado.")
+    if data.password or username != row["username"]:
+        db.execute("DELETE FROM login_sessions WHERE membership_id=%s AND membership_id<>%s",
+                   (membership_id, member["id"]))
+    return {"username": username}

@@ -31,7 +31,11 @@ export default function AccountGate() {
     try {
       const { token } = await accountRequest('/login', 'POST', data)
       sessionStorage.setItem(key, token)
-      setMember(await accountRequest('/session'))
+      const current = await accountRequest('/session')
+      for (const [field, empty] of [['quote','{}'],['items','[]'],['op-items','{}']]) {
+        localStorage.setItem('software-esquadrias-' + field + ':' + current.company_id, empty)
+      }
+      setMember(current)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   async function logout() {

@@ -263,16 +263,27 @@ const modelLabel = (item) => item.family === 'FX' ? 'Painel Fixo' : ({
   'FOLHA DE JANELA ABERTURA EXTERNA 60X78MM - DESIGN': 'Giro GR janela 60x78',
 }[item.leaf_system] || item.leaf_system)
 
-function ClientCard({ quote, setQuote }) {
-  const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: event.target.value }))
+function maskField(value, key) {
+  const digits = value.replace(/\D/g, '')
+  const pattern = key === 'phone' ? (digits.length <= 9 ? '(##) ###-####' : digits.length === 10 ? '(##) ####-####' : '(##) #####-####') : (digits.length <= 11 ? '###.###.###-##' : '##.###.###/####-##')
+  let result = '', index = 0
+  for (const char of pattern) {
+    if (index === digits.length) break
+    result += char === '#' ? digits[index++] : char
+  }
+  return result
+}
+
+function ClientCard({ quote, setQuote, nextCode }) {
+  const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: ['phone','documentNumber'].includes(key) ? maskField(event.target.value,key) : event.target.value }))
   return (
     <section className="card client-card">
       <div className="section-title">♙ Dados do Cliente e Orçamento</div>
       <div className="form-grid">
-        <label>Código do cliente<input readOnly placeholder="Automático ao salvar o cliente" value={quote.clientCode || ''} /></label>
+        <label>Código do cliente<input readOnly placeholder="Automático ao salvar o cliente" value={quote.customerId ? quote.clientCode : nextCode} /></label>
         <label>Cliente *<input maxLength="200" value={quote.client} onChange={set('client')} /></label>
-        <label>CPF / CNPJ<input maxLength="30" value={quote.documentNumber || ''} onChange={set('documentNumber')} /></label>
-        <label>Telefone<input value={quote.phone} onChange={set('phone')} /></label>
+        <label>CPF / CNPJ<input inputMode="numeric" placeholder="000.000.000-00" maxLength="18" value={quote.documentNumber || ''} onChange={set('documentNumber')} /></label>
+        <label>Telefone<input type="tel" placeholder="(00) 999-9999" value={quote.phone} onChange={set('phone')} /></label>
         <label>Cidade<input value={quote.city} onChange={set('city')} /></label>
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
         <label>Nº do orçamento *<input readOnly value={quote.number} placeholder="Automático ao salvar o orçamento" /></label>
@@ -825,6 +836,12 @@ export default function App({ member, logout }) {
     }
     return { draftKey: crypto.randomUUID(), client: '', phone: '', project: '', city: '', number: '', date: new Date().toLocaleDateString('sv-SE'), ...draft }
   })
+  const [nextCode,setNextCode] = useState('')
+  useEffect(() => {
+    let active = true
+    accountRequest('/customer-next-code').then(row => { if (active) setNextCode(row.code) }).catch(e => { if (active) setError(e.message) })
+    return () => { active = false }
+  }, [quote.customerId, member.id])
   const [section, setSection] = useState('home')
   const sectionHeading = useRef(null)
   useEffect(() => { if (section !== 'home') sectionHeading.current?.focus() }, [section])
@@ -966,12 +983,6 @@ export default function App({ member, logout }) {
     } catch (e) { setError(e.message) }
   }
   function clearItems() { setItems([]); calculate([]); setNotice('') }
-  function newQuote() {
-    clearItems()
-    setQuote(({customerId,client,clientCode,phone,city,documentNumber}) => ({
-      customerId,client,clientCode,phone,city,documentNumber,draftKey:crypto.randomUUID(),number:'',workCode:'',project:'',date:new Date().toLocaleDateString('sv-SE') }))
-    setSection('client')
-  }
   if (section === 'profile') return <Profile member={member} close={() => setSection('home')} />
   return (
     <div className={`meister-app ${section === 'home' ? 'is-home' : 'is-section'}`} onClick={event => {
@@ -1013,19 +1024,19 @@ export default function App({ member, logout }) {
           </> : <div className="section-body">
             <h1 ref={sectionHeading} tabIndex={-1}>{groups[section] ? 'Pedido de ' + groups[section][0].toLowerCase() : section === 'client' ? 'Cadastro de Cliente' : 'Itens do orçamento'}</h1>
             {groups[section] ? <MaterialOrders group={section} data={data} quote={quote} money={money} number={number} /> : section === 'client' ? <>
-              <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} /><ClientCard quote={quote} setQuote={setQuote} />
-              <div className="section-footer"><button className="primary" disabled={saving} onClick={() => persistQuote().catch(e => setError(e.message))}>Salvar orçamento</button><button className="secondary" onClick={newQuote}>Novo orçamento</button><button className="primary" onClick={() => setSection('items')}>Continuar para itens →</button></div>
+              <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} /><ClientCard nextCode={nextCode} quote={quote} setQuote={setQuote} />
+              <div className="section-footer"><button className="primary" onClick={() => setSection('items')}>Continuar para itens →</button></div>
               {quote.customerId && <ClientHistory customerId={quote.customerId} versionId={quote.versionId} openVersion={openVersion} />}
             </> : <>
               <ItemsTable results={data?.items} items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
-              <div className="section-footer"><button className="secondary" disabled={saving} onClick={() => persistQuote().catch(e => setError(e.message))}>Salvar orçamento</button><button className="primary" onClick={() => openDocument(setFullQuoteOpen)}>Visualizar Orçamento Completo</button><button className="secondary" onClick={() => openDocument(setProductionOrderOpen)}>Ordem de Produção de Conferência</button></div>
+              <div className="section-footer"><button className="primary" onClick={() => openDocument(setFullQuoteOpen)}>Visualizar Orçamento Completo</button><button className="secondary" onClick={() => openDocument(setProductionOrderOpen)}>Ordem de Produção de Conferência</button></div>
             </>}
           </div>}
           <Summary data={data} />
         </div>
       </main>
       <ProductionOrderDialog persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+      {fullQuoteOpen && <FullQuoteDialog saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'

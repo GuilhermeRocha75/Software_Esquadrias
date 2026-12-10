@@ -74,7 +74,8 @@ const noteOptions = [
     'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
 ]
 
-export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
+export default function FullQuoteDialog({ saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
+  const [saveMessage, setSaveMessage] = useState('')
   const dialog = useRef(null)
   useEffect(() => {
     const node = dialog.current
@@ -127,6 +128,10 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
           <td>{result ? money(result.rows[i].total) : '—'}</td></tr>)}</tbody></table></div>
       {result && <div className="summary-line"><span>Total com instalação</span><strong>{money(result.total)}</strong></div>}
       {message && <p role="status">{message}</p>}
+      <button className="primary" disabled={saving} onClick={async () => {
+        try { const result = await persistQuote(); setSaveMessage('Orçamento ' + result.number + ' salvo.') }
+        catch (error) { setSaveMessage(error.message) }
+      }}>Salvar orçamento</button><span role="status">{saveMessage}</span>
       <PdfActions persistQuote={persistQuote} key={payload || 'empty'} payload={payload} apiUrl={apiUrl} number={quote.number} />
     </div>
   </dialog>
