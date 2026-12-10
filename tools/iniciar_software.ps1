@@ -12,16 +12,25 @@ $webUrl = "http://127.0.0.1:$webPort"
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
 $vitePath = Join-Path $webRoot 'node_modules\vite\bin\vite.js'
 
+function Test-LoginApi([string]$baseUrl) {
+    try {
+        # Sem credenciais, a API multiempresa deve responder HTTP 401.
+        Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/api/v1/session" -TimeoutSec 3 | Out-Null
+        return $false
+    } catch {
+        return ($null -ne $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401)
+    }
+}
 function Test-ApiReady {
     try {
         $reply = Invoke-RestMethod -Uri "$apiUrl/health" -TimeoutSec 2
-        return $reply.status -eq 'ok' -and $reply.engines -contains 'MX_ENGINE_0.3.0'
+        return $reply.status -eq 'ok' -and $reply.engines -contains 'MX_ENGINE_0.3.0' -and (Test-LoginApi $apiUrl)
     } catch { return $false }
 }
 function Test-WebReady {
     try {
         $reply = Invoke-WebRequest -Uri $webUrl -TimeoutSec 2 -UseBasicParsing
-        return $reply.StatusCode -eq 200 -and $reply.Content.Contains('<title>Software Esquadrias</title>')
+        return $reply.StatusCode -eq 200 -and $reply.Content.Contains('<title>Software Esquadrias</title>') -and (Test-LoginApi $webUrl)
     } catch { return $false }
 }
 function Test-PortBusy([int]$port) {
@@ -93,7 +102,7 @@ try {
 
     if ($opPreviouslyReady) { Write-Host "API já está pronta em $apiUrl." }
     else {
-        if (Test-PortBusy $apiPort) { throw "Porta $apiPort ocupada por outro serviço; a API não será duplicada." }
+        if (Test-PortBusy $apiPort) { throw "A porta $apiPort esta ocupada e a API de login nao esta pronta. Encerre a instancia anterior com PARAR_SOFTWARE.bat ou feche o terminal que iniciou a API e tente novamente." }
         Write-Host 'Iniciando API local...'
         $apiProcess = Start-Process -FilePath $pythonPath -ArgumentList @('-m','uvicorn','api.app.main:app','--host','127.0.0.1','--port',"$apiPort") -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runRoot 'api.out.log') -RedirectStandardError (Join-Path $runRoot 'api.err.log') -PassThru
         $manifest.api = @{ pid = $apiProcess.Id; started_utc = $apiProcess.StartTime.ToUniversalTime().ToString('o') }

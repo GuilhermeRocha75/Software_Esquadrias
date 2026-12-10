@@ -7,7 +7,13 @@ test('carteiras isoladas em duas sessões reais', async ({ browser, baseURL }) =
   async function enter(page, username, password) {
     await page.goto('/')
     await page.getByLabel('Usuário').fill(username)
-    await page.getByLabel('Senha').fill(password)
+    const field = page.getByLabel('Senha', { exact: true })
+    await field.fill(password)
+    await page.getByRole('button', { name: 'Mostrar senha' }).click()
+    await expect(field).toHaveAttribute('type', 'text')
+    await expect(field).toHaveValue(password)
+    await page.getByRole('button', { name: 'Ocultar senha' }).click()
+    await expect(field).toHaveAttribute('type', 'password')
     await page.getByRole('button', { name: 'Entrar' }).click()
     await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
   }

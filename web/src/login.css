@@ -4,3 +4,7 @@
 .login-card label { display: grid; gap: 6px; }
 .login-card input, .customer-directory select { padding: 10px; border: 1px solid #9aaebc; border-radius: 6px; }
 .customer-directory { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 12px 0; }
+
+.login-password > div { display: flex; gap: 8px; margin-top: 6px; }
+.login-password input { flex: 1; min-width: 0; }
+.login-password button { background: transparent; border: 0; color: #185783; cursor: pointer; }

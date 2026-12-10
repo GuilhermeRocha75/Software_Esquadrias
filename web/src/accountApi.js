@@ -12,6 +12,9 @@ export async function accountRequest(path, method = 'GET', data) {
   })
   if (!response.ok) {
     if (response.status === 401 && token) window.dispatchEvent(new Event('session-expired'))
+    if (response.status === 404 && ['/login', '/session'].includes(path)) {
+      throw new Error('A API em uso não possui a rota de login. Feche a versão anterior com PARAR_SOFTWARE.bat e abra INICIAR_SOFTWARE.bat na branch do banco de dados.')
+    }
     const body = await response.json().catch(() => ({}))
     throw new Error(typeof body.detail === 'string' ? body.detail : 'Confira os dados e tente novamente.')
   }

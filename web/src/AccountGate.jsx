@@ -7,7 +7,9 @@ export default function AccountGate() {
   const [member, setMember] = useState(null)
   const [busy, setBusy] = useState(!!sessionStorage.getItem(key))
   const [error, setError] = useState('')
+  const [visible, setVisible] = useState(false)
   function clear() {
+    setVisible(false)
     sessionStorage.removeItem(key)
     setMember(null)
   }
@@ -23,6 +25,7 @@ export default function AccountGate() {
   async function login(event) {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(event.currentTarget))
+    setVisible(false)
     setBusy(true)
     setError('')
     try {
@@ -38,7 +41,12 @@ export default function AccountGate() {
   return <main className="login-page"><form className="login-card" onSubmit={login}>
     <span className="eyebrow">SOFTWARE ESQUADRIAS</span><h1>Entrar</h1>
     <label>Usuário<input name="username" autoComplete="username" required autoFocus /></label>
-    <label>Senha<input type="password" name="password" autoComplete="current-password" required /></label>
+    <div className="login-password"><label htmlFor="login-password">Senha</label>
+      <div><input id="login-password" type={visible ? 'text' : 'password'} name="password" autoComplete="current-password" required />
+        <button type="button" aria-controls="login-password" onClick={() => setVisible(value => !value)}>
+          {visible ? 'Ocultar senha' : 'Mostrar senha'}
+        </button></div>
+    </div>
     {error && <p role="alert">{error}</p>}
     <button className="primary" disabled={busy}>{busy ? 'Aguarde…' : 'Entrar'}</button>
   </form></main>
