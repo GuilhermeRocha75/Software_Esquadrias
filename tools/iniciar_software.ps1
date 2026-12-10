@@ -12,25 +12,31 @@ $webUrl = "http://127.0.0.1:$webPort"
 $pythonPath = Join-Path $projectRoot '.venv\Scripts\python.exe'
 $vitePath = Join-Path $webRoot 'node_modules\vite\bin\vite.js'
 
-function Test-LoginApi([string]$baseUrl) {
+function Test-ProtectedRoute([string]$baseUrl, [string]$path) {
     try {
         # Sem credenciais, a API multiempresa deve responder HTTP 401.
-        Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/api/v1/session" -TimeoutSec 3 | Out-Null
+        Invoke-WebRequest -UseBasicParsing -Uri "$baseUrl/api/v1/$path" -TimeoutSec 3 | Out-Null
         return $false
     } catch {
         return ($null -ne $_.Exception.Response -and [int]$_.Exception.Response.StatusCode -eq 401)
     }
 }
+function Test-CompanyApi([string]$baseUrl) {
+    foreach ($path in @('session','company/configuration','company/catalog')) {
+        if (-not (Test-ProtectedRoute $baseUrl $path)) { return $false }
+    }
+    return $true
+}
 function Test-ApiReady {
     try {
         $reply = Invoke-RestMethod -Uri "$apiUrl/health" -TimeoutSec 2
-        return $reply.status -eq 'ok' -and $reply.engines -contains 'MX_ENGINE_0.3.0' -and (Test-LoginApi $apiUrl)
+        return $reply.status -eq 'ok' -and $reply.engines -contains 'MX_ENGINE_0.3.0' -and (Test-CompanyApi $apiUrl)
     } catch { return $false }
 }
 function Test-WebReady {
     try {
         $reply = Invoke-WebRequest -Uri $webUrl -TimeoutSec 2 -UseBasicParsing
-        return $reply.StatusCode -eq 200 -and $reply.Content.Contains('<title>Software Esquadrias</title>') -and (Test-LoginApi $webUrl)
+        return $reply.StatusCode -eq 200 -and $reply.Content.Contains('<title>Software Esquadrias</title>') -and (Test-CompanyApi $webUrl)
     } catch { return $false }
 }
 function Test-PortBusy([int]$port) {
@@ -80,6 +86,13 @@ try {
     # Nunca copiar croquis, manifests ou PDFs para um diretório versionado.
     $opManifest = Join-Path $projectRoot '.private\op-b1\images\manifest.json'
     $opPreviouslyReady = Test-ApiReady
+    if (-not $opPreviouslyReady -and $manifest.api -and (Test-ProtectedRoute $apiUrl 'session')) {
+        Write-Host 'Reiniciando a instancia registrada para carregar as configuracoes da empresa...'
+        & powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'parar_software.ps1')
+        if ($LASTEXITCODE -ne 0) { throw 'Falha ao parar a instancia anterior.' }
+        $manifest.api = $null
+        $manifest.web = $null
+    }
     if (Test-Path -LiteralPath $opManifest -PathType Leaf) {
         try {
             $manifestData = Get-Content -LiteralPath $opManifest -Raw | ConvertFrom-Json
@@ -102,7 +115,7 @@ try {
 
     if ($opPreviouslyReady) { Write-Host "API já está pronta em $apiUrl." }
     else {
-        if (Test-PortBusy $apiPort) { throw "A porta $apiPort esta ocupada e a API de login nao esta pronta. Encerre a instancia anterior com PARAR_SOFTWARE.bat ou feche o terminal que iniciou a API e tente novamente." }
+        if (Test-PortBusy $apiPort) { throw "A porta $apiPort esta ocupada e a API nao disponibiliza as rotas de sessao e configuracao da empresa. Encerre a instancia anterior com PARAR_SOFTWARE.bat ou feche o terminal que iniciou a API e tente novamente." }
         Write-Host 'Iniciando API local...'
         $apiProcess = Start-Process -FilePath $pythonPath -ArgumentList @('-m','uvicorn','api.app.main:app','--host','127.0.0.1','--port',"$apiPort") -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardOutput (Join-Path $runRoot 'api.out.log') -RedirectStandardError (Join-Path $runRoot 'api.err.log') -PassThru
         $manifest.api = @{ pid = $apiProcess.Id; started_utc = $apiProcess.StartTime.ToUniversalTime().ToString('o') }
