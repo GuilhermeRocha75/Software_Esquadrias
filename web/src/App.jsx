@@ -207,42 +207,6 @@ const fallbackGrOptions = {
   },
 }
 
-const initialItems = [
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 3500,
-    height_mm: 2000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 2000,
-    height_mm: 2000,
-    leaf_system: 'DESIGN_DOOR_60x111',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 1500,
-    height_mm: 3000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '05mm FLOAT FUMÊ',
-    closure_mode: 'MAÇANETA COM CREMONA',
-    roller_description: 'ROLDANA 50KG',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 2000,
-    height_mm: 2000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-]
 
 const tabs = ['Custo por Grupo', 'BOM / Consumo', 'Compra de Barras', 'Plano de Corte', 'Alertas']
 
@@ -933,10 +897,6 @@ export default function App({ member, logout }) {
   const openNewGr = () => { setEditingItem(null); setModalFamily('GR'); setModalOpen(true) }
   const openEdit = (item) => { setEditingItem(item); setModalFamily(item.family || 'CR'); setModalOpen(true) }
 
-  const resetBaseline = () => {
-    setItems(initialItems); calculate(initialItems)
-  }
-
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState('')
   const savingRef = useRef(false)
@@ -1005,9 +965,10 @@ export default function App({ member, logout }) {
         </header>}
         <div className="home-container">
           <div className="home-toolbar">
-            <div className="home-actions"><strong>{member.company}</strong><button className="secondary" aria-label="Configurações" title="Configurações" onClick={() => setSection('settings')}>⚙</button><button className="secondary" onClick={logout}>Sair</button>
-              <button className="secondary" onClick={resetBaseline} disabled={loading}>Restaurar teste validado</button>
-              <button className="primary" onClick={() => calculate()} disabled={loading}>{loading ? 'Calculando...' : '↻ Recalcular pedido'}</button>
+            <div className="home-actions">
+              <div className="company-active"><small>Empresa selecionada</small><strong>{member.company}</strong></div>
+              <button className="secondary settings-action" onClick={() => setSection('settings')}><span aria-hidden="true">⚙</span> Configurações</button>
+              <button className="logout-action" onClick={logout}><span aria-hidden="true">↪</span> Sair</button>
             </div>
             <div className="home-kpis" aria-label="Indicadores do pedido">
               <Kpi label="Itens" value={items.length} tone="blue" />

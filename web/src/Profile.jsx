@@ -34,11 +34,18 @@ export default function Profile({ member }) {
       <label>Senha atual<input type="password" name="current" autoComplete="current-password" required /></label>
       <label>Nova senha<input type="password" name="password" autoComplete="new-password" minLength={4} required /></label>
       <button className="primary" disabled={busy}>Alterar senha</button></form>
-    {admin && <><h2>Funcionários da empresa</h2><ul>{people.map(p => <li key={p.username}><form className="form-grid" onSubmit={e => submit(e,p)}>
-        <label>Nome<input name="name" required maxLength={150} defaultValue={p.name}/></label>
-        <label>Login (@{member.slug})<input name="login" required defaultValue={p.username.split('@')[0]}/></label>
-        <label>Redefinir senha<input name="password" type="password" minLength={4} placeholder="Manter senha atual"/></label>
-        <button disabled={busy}>Salvar alterações</button></form></li>)}</ul>
+    {admin && <><h2>Funcionários da empresa</h2>
+      <div className="employees-scroll"><table className="employees"><thead><tr>
+        <th>Login (@{member.slug})</th><th>Nome</th><th>Redefinir senha</th><th>Ações</th>
+      </tr></thead><tbody>{people.map(p => {
+        const formId = 'employee-' + p.id
+        return <tr key={p.id}>
+          <td><input form={formId} aria-label={'Login de ' + p.username} name="login" required defaultValue={p.username.split('@')[0]}/></td>
+          <td><input form={formId} aria-label={'Nome de ' + p.username} name="name" required maxLength={150} defaultValue={p.name}/></td>
+          <td><input form={formId} aria-label={'Redefinir senha de ' + p.username} name="password" type="password" minLength={4} placeholder="Manter senha atual"/></td>
+          <td><form id={formId} onSubmit={e => submit(e,p)}><button className="employee-save" disabled={busy}>Salvar alterações</button></form></td>
+        </tr>
+      })}</tbody></table></div>
       <form className="card form-grid" onSubmit={e => submit(e, true)}>
         <label>Nome do funcionário<input name="name" required maxLength={150} /></label>
         <label>Login (@{member.slug})<input name="login" required maxLength={60} pattern="[a-z0-9][a-z0-9._\-]*" placeholder="amanda" /></label>

@@ -427,3 +427,21 @@
         margin-left: auto
     }
 }
+
+.home-toolbar { padding: 14px; border-radius: 16px; }
+.home-actions { align-items: center; }
+.company-active { display: grid; gap: 3px; padding: 4px 14px; border-left: 3px solid #17588c; color: #122f46; }
+.company-active small { color: #456070; }
+.home-actions button { min-height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.settings-action span, .logout-action span { font-size: 24px; line-height: 1; }
+.home-actions .logout-action { background: #a52332; color: white; border: 0; border-radius: 9px; }
+.settings-layout { display: grid; grid-template-columns: minmax(110px, 165px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.settings-layout nav { display: grid; gap: 8px; padding: 10px; background: #eef3f7; border-radius: 12px; }
+.settings-layout nav button { text-align: left; }
+.employees-scroll { overflow-x: auto; margin-bottom: 20px; }
+.employees { width: 100%; border-collapse: collapse; background: white; }
+.employees th, .employees td { padding: 10px; text-align: left; border-bottom: 1px solid #dce4eb; }
+.employees th { background: #eef3f7; color: #244257; }
+.employees input { min-width: 110px; width: 100%; box-sizing: border-box; }
+.employees .employee-save { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 7px; background: #e7f1fa; color: #144e78; border: 1px solid #b2ccde; white-space: nowrap; }
+@media (max-width: 640px) { .settings-layout { grid-template-columns: 1fr; } .settings-layout nav { display: flex; } }
