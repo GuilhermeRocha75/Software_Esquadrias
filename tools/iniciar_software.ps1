@@ -77,7 +77,6 @@ try {
         if ($installed -ne $digest -or -not (Test-Path -LiteralPath $opManifest)) {
             & $pythonPath (Join-Path $projectRoot 'tools\restaurar_croquis.py')
             if ($LASTEXITCODE -ne 0) { throw 'Falha ao atualizar os croquis do backup.' }
-            if ($opPreviouslyReady) { throw 'Croquis atualizados. Execute PARAR_SOFTWARE.bat e depois INICIAR_SOFTWARE.bat para carregar as novas imagens.' }
             Set-Content -LiteralPath $stamp -Value $digest -Encoding ASCII
         }
     }
@@ -91,8 +90,6 @@ try {
                 $env:OP_IMAGE_MANIFEST = $opManifest
                 $env:OP_IMAGE_STORAGE_ROOT = Split-Path -Parent $opManifest
                 Write-Host "Croquis privados da OP: $($manifestData.entries.Count) imagens disponíveis para a API."
-            } else {
-                Write-Warning 'API já estava ativa. Alterações no manifesto não chegam a um processo já iniciado. Reinicie o software/API para carregar os croquis da OP.'
             }
         } catch {
             Write-Warning "Manifesto da OP inválido em .private/op-b1/images/manifest.json: $($_.Exception.Message)"
