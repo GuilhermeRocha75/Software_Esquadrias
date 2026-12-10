@@ -56,6 +56,10 @@ app = FastAPI(
 
 
 from .accounts import router as accounts_router
+from .company_config import router as config_router, read_config
+from .company_pricing import price_result
+from .accounts import session, connection
+app.include_router(config_router)
 app.include_router(accounts_router)
 from .customer_history import document_destination, keep_document, router as history_router
 app.include_router(history_router)
@@ -123,7 +127,13 @@ def company_images(image_store, destination, company_id):
 def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     try:
         image_store = company_images(image_store, destination, payload.company_id)
-        pdf, missing = render_quote(payload, image_store, os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS"))
+        cover = None
+        if isinstance(destination, tuple):
+            db, _, _, member = destination
+            config = read_config(db, member["company_id"])
+            cover = config.cover or (None if member["slug"] == "fenster" else "")
+        pdf, missing = render_quote(payload, image_store, os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS"), cover)
+
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     if isinstance(destination, tuple):
@@ -899,6 +909,15 @@ def calculate_maxim_ar_purchase_plan(payload: MaximArPurchasePlanRequest):
 
 @app.post("/api/v1/purchase-plans/calculate-all")
 def calculate_unified_purchase_plan(payload: UnifiedPurchasePlanRequest):
+    return unified_plan(payload, {})
+
+
+@app.post("/api/v1/company/calculate-all")
+def company_plan(payload: UnifiedPurchasePlanRequest, member=Depends(session), db=Depends(connection)):
+    return unified_plan(payload, read_config(db, member["company_id"]).materials)
+
+
+def unified_plan(payload, prices):
     """Plano FFD único para pedidos mistos CR + Maxim-Ar."""
     try:
         order_items = []
@@ -916,9 +935,10 @@ def calculate_unified_purchase_plan(payload: UnifiedPurchasePlanRequest):
             else:
                 cfg = _to_config(item)
                 result = calculate_sliding(cfg)
+            result = price_result(result, prices)
             order_items.append((cfg, result))
             serialized_items.append(_serialize_result(cfg, result))
-        plan = build_order_purchase_plan(order_items, kerf_mm=payload.kerf_mm)
+        plan = build_order_purchase_plan(order_items, kerf_mm=payload.kerf_mm, prices=prices)
         return {
             "items": serialized_items,
             "purchase_plan": _serialize_purchase_plan(plan),

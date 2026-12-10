@@ -49,7 +49,7 @@ test('funcionário altera a senha e recupera obra, proposta e OP pelo cliente', 
   }
   await page.goto('/')
   await enter('adm1@fenster',process.env.DEMO_PASSWORD_1)
-  await page.getByRole('button',{name:'Meu perfil'}).click()
+  await page.getByRole('button',{name:'Configurações'}).click()
   await page.getByLabel('Nome do funcionário').fill('Vendas de teste')
   await page.getByLabel('Login (@fenster)').fill(login)
   await page.getByRole('button',{name:'Cadastrar funcionário'}).click()
@@ -57,7 +57,7 @@ test('funcionário altera a senha e recupera obra, proposta e OP pelo cliente', 
   await page.getByRole('button',{name:/Voltar ao início/}).click()
   await page.getByRole('button',{name:'Sair'}).click()
   await enter(login+'@fenster',process.env.DEMO_PASSWORD_1)
-  await page.getByRole('button',{name:'Meu perfil'}).click()
+  await page.getByRole('button',{name:'Configurações'}).click()
   await page.getByLabel('Senha atual').fill(process.env.DEMO_PASSWORD_1)
   await page.getByLabel('Nova senha').fill(suffix)
   await page.getByRole('button',{name:'Alterar senha'}).click()

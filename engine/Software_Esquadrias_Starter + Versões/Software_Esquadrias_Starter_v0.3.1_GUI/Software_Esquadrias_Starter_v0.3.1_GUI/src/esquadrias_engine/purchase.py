@@ -115,6 +115,7 @@ def build_order_purchase_plan(
     order_items: Sequence[tuple[QuantityConfiguration, CalculationResult]],
     stock_length_mm: float = DEFAULT_BAR_LENGTH_MM,
     kerf_mm: float = PARAMETERS["kerf_mm"],
+    prices=None,
 ) -> OrderPurchasePlan:
     if not math.isfinite(float(stock_length_mm)) or stock_length_mm <= 0:
         raise ValueError("O comprimento da barra deve ser finito e positivo.")
@@ -143,7 +144,8 @@ def build_order_purchase_plan(
     warnings: list[EngineeringWarning] = []
 
     for code, pieces in sorted(grouped.items(), key=lambda kv: MATERIALS[kv[0]].description):
-        material = MATERIALS[code]
+        material = (prices or {}).get(code) or MATERIALS[code]
+        price = prices[code].price if prices and code in prices else material.unit_price
         bars = _first_fit_decreasing(pieces, stock_length_mm, float(kerf_mm), manual_splice_items)
         bars_required = sum(bar.stock_bars_required if isinstance(bar, ManualSpliceAllocation)
                             else 1 for bar in bars)
@@ -163,14 +165,14 @@ def build_order_purchase_plan(
         waste = purchased - consumed
         kerf_loss = len(pieces) * float(kerf_mm)
         utilization = (consumed / purchased * 100.0) if purchased else 0.0
-        consumption_cost = (consumed / 1000.0) * material.unit_price
-        purchase_cost = (purchased / 1000.0) * material.unit_price
+        consumption_cost = (consumed / 1000.0) * price
+        purchase_cost = (purchased / 1000.0) * price
 
         lines.append(
             PurchaseLine(
                 material_code=code,
                 description=material.description,
-                unit_price_per_m=material.unit_price,
+                unit_price_per_m=price,
                 stock_length_mm=stock_length_mm,
                 pieces_count=len(pieces),
                 consumed_length_mm=round(consumed, 6),

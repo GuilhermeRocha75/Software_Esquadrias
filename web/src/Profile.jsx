@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { accountRequest } from './accountApi'
 
-export default function Profile({ member, close }) {
+export default function Profile({ member }) {
   const [message, setMessage] = useState('')
   const [people, setPeople] = useState([])
   const [busy, setBusy] = useState(false)
@@ -28,7 +28,7 @@ export default function Profile({ member, close }) {
       else form.elements.password.value = ''
     } catch (e) { setMessage(e.message) } finally { setBusy(false) }
   }
-  return <main className="content"><button className="secondary" onClick={close}>← Voltar ao início</button>
+  return <section>
     <h1>Perfil do usuário</h1><p>{member.name} · {member.username} · {member.company}</p>
     <form className="card form-grid" onSubmit={e => submit(e, false)}>
       <label>Senha atual<input type="password" name="current" autoComplete="current-password" required /></label>
@@ -44,5 +44,5 @@ export default function Profile({ member, close }) {
         <label>Login (@{member.slug})<input name="login" required maxLength={60} pattern="[a-z0-9][a-z0-9._\-]*" placeholder="amanda" /></label>
         <label>Senha inicial<input name="password" type="password" placeholder="Padrão da empresa" minLength={4} /></label>
         <button className="primary" disabled={busy}>Cadastrar funcionário</button></form></>}
-    <p role="status">{message}</p></main>
+    <p role="status">{message}</p></section>
 }

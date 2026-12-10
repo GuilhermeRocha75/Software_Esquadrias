@@ -1,5 +1,5 @@
 import { calculateQuote } from './commercialQuote.js'
-import Profile from './Profile'
+import Settings from './Settings'
 import ClientHistory from './ClientHistory'
 import { accountRequest } from './accountApi'
 import CustomerDirectory from './CustomerDirectory'
@@ -890,14 +890,7 @@ export default function App({ member, logout }) {
     setLoading(true); setError(''); setData(null)
     try {
       const payload = { items: nextItems.map(({ id, profileColor, finish_key, ...item }) => ({ ...item, family: item.family || 'CR' })) }
-      const response = await fetch(`${API_URL}/api/v1/purchase-plans/calculate-all`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-      })
-      if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        throw new Error(body?.detail || `API respondeu ${response.status}`)
-      }
-      const result = await response.json()
+      const result = await accountRequest('/company/calculate-all','POST',payload)
       if (version === calculationVersion.current) setData(result)
     } catch (err) {
       if (version === calculationVersion.current) {
@@ -983,7 +976,21 @@ export default function App({ member, logout }) {
     } catch (e) { setError(e.message) }
   }
   function clearItems() { setItems([]); calculate([]); setNotice('') }
-  if (section === 'profile') return <Profile member={member} close={() => setSection('home')} />
+  const [defaults,setDefaults] = useState(null)
+  const applyDefaults = ({factor,perArea,perUnit,fixed}) => setDefaults({factor,perArea,perUnit,fixed})
+  useEffect(() => {
+    accountRequest('/company/configuration').then(applyDefaults).catch(e => setError(e.message))
+  }, [member.id])
+  useEffect(() => {
+    if (defaults) setQuote(old => old.quotationId || old.commercial?.factor != null ? old :
+      {...old, commercial:{...defaults,...old.commercial}})
+  }, [defaults,quote.draftKey])
+  if (section === 'settings') return <Settings member={member} close={() => setSection('home')} onSave={config => {
+    applyDefaults(config)
+    if (!quote.quotationId) { setQuote(old => ({...old,commercial:{...old.commercial,factor:config.factor,
+      perArea:config.perArea,perUnit:config.perUnit,fixed:config.fixed}})); calculate(items) }
+  }}/>
+
   return (
     <div className={`meister-app ${section === 'home' ? 'is-home' : 'is-section'}`} onClick={event => {
       if (section !== 'home' && (event.target === event.currentTarget || event.target.matches('main.meister-content'))) {
@@ -998,7 +1005,7 @@ export default function App({ member, logout }) {
         </header>}
         <div className="home-container">
           <div className="home-toolbar">
-            <div className="home-actions"><strong>{member.company}</strong><button className="secondary" onClick={() => setSection('profile')}>Meu perfil</button><button className="secondary" onClick={logout}>Sair</button>
+            <div className="home-actions"><strong>{member.company}</strong><button className="secondary" aria-label="Configurações" title="Configurações" onClick={() => setSection('settings')}>⚙</button><button className="secondary" onClick={logout}>Sair</button>
               <button className="secondary" onClick={resetBaseline} disabled={loading}>Restaurar teste validado</button>
               <button className="primary" onClick={() => calculate()} disabled={loading}>{loading ? 'Calculando...' : '↻ Recalcular pedido'}</button>
             </div>
