@@ -8,3 +8,9 @@
 .login-password > div { display: flex; gap: 8px; margin-top: 6px; }
 .login-password input { flex: 1; min-width: 0; }
 .login-password button { background: transparent; border: 0; color: #185783; cursor: pointer; }
+
+.customer-search { margin: 12px 0; }
+.customer-search label { display: grid; gap: 4px; }
+.customer-search input { width: 100%; padding: 10px; border: 1px solid #9aaebc; border-radius: 6px; }
+.customer-search ul { list-style: none; padding: 0; margin: 4px 0; max-height: 16rem; overflow: auto; }
+.customer-search li button { width: 100%; text-align: left; padding: 8px; }

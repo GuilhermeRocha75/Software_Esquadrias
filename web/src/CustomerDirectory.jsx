@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react'
 import { accountRequest } from './accountApi'
 
-export default function CustomerDirectory({ quote, setQuote, resetItems }) {
+export default function CustomerDirectory({ quote, setQuote, resetItems, children, onContinue }) {
   const [rows, setRows] = useState([])
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [query, setQuery] = useState('')
-  const [term,setTerm] = useState('')
+  const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  const term = normalize(query)
+  const digits = term.replace(/\D/g,'')
+  const matches = term ? rows.filter(row =>
+    [row.name,row.client_code,row.legacy_code,row.city,row.document_number,row.phone].some(v => normalize(v).includes(term)) ||
+    (digits && /^[\d\s()./+\-]+$/.test(term) && [row.phone,row.document_number].some(v => String(v || '').replace(/\D/g,'').includes(digits)))) : []
   const id = quote.customerId || ''
   useEffect(() => {
     let active = true
@@ -14,8 +19,10 @@ export default function CustomerDirectory({ quote, setQuote, resetItems }) {
     return () => { active = false }
   }, [])
   function select(row, reset = true) {
+    setQuery('')
+    setMessage('')
     if (reset) resetItems()
-    setQuote(old => ({ ...old, ...(reset && { draftKey: crypto.randomUUID(), quotationId: null, version: 0, versionId: null, number: '', project: '', workCode: '', commercial: {}, fullPdf: {}, notes: '' }), customerId: row?.id || '', client: row?.name || '', city: row?.city || '',
+    setQuote(old => ({ ...old, ...(reset && { date: new Date().toLocaleDateString('sv-SE'), draftKey: crypto.randomUUID(), quotationId: null, version: 0, versionId: null, number: '', project: '', workCode: '', commercial: {}, fullPdf: {}, notes: '' }), customerId: row?.id || '', client: row?.name || '', city: row?.city || '',
       phone: row?.phone || '', clientCode: row?.client_code || '', documentNumber: row?.document_number || '' }))
   }
   async function save(remove = false) {
@@ -37,10 +44,27 @@ export default function CustomerDirectory({ quote, setQuote, resetItems }) {
       setMessage(remove ? 'Cliente excluído.' : 'Cliente salvo na carteira da empresa.')
     } catch (e) { setMessage(e.message) } finally { setBusy(false) }
   }
-  return <div className="customer-directory"><form onSubmit={e => { e.preventDefault(); setTerm(query.trim().toLowerCase()) }}><label>Buscar cliente<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Código, nome, CPF/CNPJ, cidade ou telefone" /></label><button className="secondary">Pesquisar</button></form><label>Carteira de clientes <select value={id} disabled={busy}
-    onChange={event => select(rows.find(row => row.id === event.target.value), true)}>
-    <option value="">Novo cliente</option>{rows.filter(row => row.id === id || [row.name,row.client_code,row.legacy_code,row.city,row.document_number,row.phone].some(v => String(v || '').toLowerCase().includes(term))).map(row => <option key={row.id} value={row.id}>{row.client_code} · {row.name}</option>)}</select></label>
-    <button className="primary" disabled={busy || !quote.client.trim()} onClick={() => save()}>Salvar cliente</button>
-    {id && <button className="secondary" disabled={busy} onClick={() => save(true)}>Excluir cliente</button>}
-    <span role="status">{message}</span></div>
+  function choose(row) {
+    if (row) select(row, row.id !== id)
+  }
+  return <>
+    <form className="customer-search" onSubmit={event => {
+      event.preventDefault()
+      if (matches.length === 1) choose(matches[0])
+    }}>
+      <label>Buscar cliente<input type="search" disabled={busy} value={query} onChange={e => setQuery(e.target.value)}
+        placeholder="Nome, código, CPF/CNPJ, cidade ou telefone" /></label>
+      {term && <ul>{matches.map(row => <li key={row.id}><button type="button" disabled={busy} onClick={() => choose(row)}>
+        {row.client_code} · {row.name} {row.city && '· ' + row.city}</button></li>)}</ul>}
+      {term && !matches.length && <span>Nenhum cliente encontrado.</span>}
+    </form>
+    {children}
+    <div className="section-footer">
+      <button className="secondary" disabled={busy} onClick={() => select(null)}>Novo Cliente</button>
+      <button className="primary" disabled={busy || !quote.client.trim()} onClick={() => save()}>Salvar cliente</button>
+      {id && <button className="secondary" disabled={busy} onClick={() => save(true)}>Excluir cliente</button>}
+      <button className="primary" disabled={busy} onClick={onContinue}>Continuar para itens →</button>
+    </div>
+    <span role="status">{message}</span>
+  </>
 }

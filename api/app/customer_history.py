@@ -53,19 +53,23 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
                 (existing_id, cid, client["id"]),
             ).fetchone()
         )
+        code = code or q["work_code"]
         if (work, code) != (q["name"], q["work_code"]):
             raise HTTPException(409, "Para outra obra, inicie um novo orçamento.")
     else:
         project = db.execute(
-            """SELECT id FROM projects WHERE company_id=%s AND customer_id=%s
-            AND name=%s AND work_code=%s ORDER BY created_at,id LIMIT 1""",
-            (cid, client["id"], work, code),
+            """SELECT id,work_code FROM projects WHERE company_id=%s AND customer_id=%s
+            AND name=%s AND (%s='' OR work_code=%s) ORDER BY created_at,id LIMIT 1""",
+            (cid, client["id"], work, code, code),
         ).fetchone()
         if not project:
             project = db.execute(
                 "INSERT INTO projects(company_id,customer_id,name,work_code) VALUES (%s,%s,%s,%s) RETURNING id",
                 (cid, client["id"], work, code),
             ).fetchone()
+        code = code or db.execute("""UPDATE projects SET work_code=CASE WHEN work_code='' THEN
+            'OB-' || upper(left(id::text,8)) ELSE work_code END WHERE id=%s RETURNING work_code""",
+            (project["id"],)).fetchone()["work_code"]
         number = db.execute(
             "UPDATE companies SET next_quotation=next_quotation+1 WHERE id=%s RETURNING next_quotation",
             (cid,),
@@ -112,6 +116,7 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
     return dict(
         quotationId=q["id"],
         number=header["number"],
+        workCode=code,
         version=last["version_number"],
         versionId=last["id"],
     )

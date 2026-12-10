@@ -280,15 +280,15 @@ function ClientCard({ quote, setQuote, nextCode }) {
     <section className="card client-card">
       <div className="section-title">♙ Dados do Cliente e Orçamento</div>
       <div className="form-grid">
-        <label>Código do cliente<input readOnly placeholder="Automático ao salvar o cliente" value={quote.customerId ? quote.clientCode : nextCode} /></label>
         <label>Cliente *<input maxLength="200" value={quote.client} onChange={set('client')} /></label>
         <label>CPF / CNPJ<input inputMode="numeric" placeholder="000.000.000-00" maxLength="18" value={quote.documentNumber || ''} onChange={set('documentNumber')} /></label>
         <label>Telefone<input type="tel" placeholder="(00) 999-9999" value={quote.phone} onChange={set('phone')} /></label>
         <label>Cidade<input value={quote.city} onChange={set('city')} /></label>
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
-        <label>Nº do orçamento *<input readOnly value={quote.number} placeholder="Automático ao salvar o orçamento" /></label>
-        <label>Código da obra<input maxLength="100" value={quote.workCode || ''} onChange={set('workCode')} /></label>
         <label>Obra<input maxLength="200" value={quote.project} onChange={set('project')} /></label>
+        <label>Código do cliente<input disabled placeholder="Automático ao salvar o cliente" value={quote.customerId ? quote.clientCode : nextCode} /></label>
+        <label>Nº do orçamento *<input disabled value={quote.number} placeholder="Automático ao salvar o orçamento" /></label>
+        <label>Código da obra<input disabled placeholder="Automático ao salvar a obra" value={quote.workCode || ''} /></label>
       </div>
     </section>
   )
@@ -1024,8 +1024,9 @@ export default function App({ member, logout }) {
           </> : <div className="section-body">
             <h1 ref={sectionHeading} tabIndex={-1}>{groups[section] ? 'Pedido de ' + groups[section][0].toLowerCase() : section === 'client' ? 'Cadastro de Cliente' : 'Itens do orçamento'}</h1>
             {groups[section] ? <MaterialOrders group={section} data={data} quote={quote} money={money} number={number} /> : section === 'client' ? <>
-              <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} /><ClientCard nextCode={nextCode} quote={quote} setQuote={setQuote} />
-              <div className="section-footer"><button className="primary" onClick={() => setSection('items')}>Continuar para itens →</button></div>
+              <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} onContinue={() => setSection('items')}>
+                <ClientCard nextCode={nextCode} quote={quote} setQuote={setQuote} />
+              </CustomerDirectory>
               {quote.customerId && <ClientHistory customerId={quote.customerId} versionId={quote.versionId} openVersion={openVersion} />}
             </> : <>
               <ItemsTable results={data?.items} items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
