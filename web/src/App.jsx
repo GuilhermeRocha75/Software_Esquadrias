@@ -959,7 +959,9 @@ export default function App({ member, logout }) {
     }}>
       <main className="meister-content">
         {section !== 'home' && <header className="section-navigation">
-          <button className="secondary" onClick={() => setSection('home')}>← Voltar ao início</button>
+          <button className="secondary" onClick={() => setSection(section === 'items' ? 'client' : 'home')}>
+            {section === 'items' ? '← Voltar para cliente' : '← Voltar ao início'}
+          </button>
           <span className="connection-status" role="status">{apiOnline === null ? 'Conectando…' : apiOnline ? 'Conectado' : 'Sem conexão'}</span>
           <img src={`${import.meta.env.BASE_URL}images/meister-logo.png`} alt="Meister Perfis em PVC" />
         </header>}
@@ -1005,7 +1007,7 @@ export default function App({ member, logout }) {
         </div>
       </main>
       <ProductionOrderDialog persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+      {fullQuoteOpen && <FullQuoteDialog backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'

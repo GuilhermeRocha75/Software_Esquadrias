@@ -39,11 +39,11 @@ function Company({ onSave }) {
       setConfig(saved); onSave(saved); setMessage('Configurações da empresa salvas.')
     } catch (error) { setMessage(error.message) } finally { setBusy(false) }
   }
-  return <><p role="status">{message}</p>{config && <form onSubmit={save}><fieldset disabled={busy} className="card">
+  return <><p role="status">{message}</p>{config && <form className="company-form" onSubmit={save}><fieldset disabled={busy}>
     <legend>Valores padrão do orçamento</legend><div className="form-grid">
     {Object.entries(fields).map(([key,label]) => <label key={key}>{label}<input required type="number" step="any"
       min={key === 'factor' ? 0.000001 : 0} value={config[key]} onChange={e => change(key,e.target.value)}/></label>)}</div>
-    <h2>Materiais e fornecedores</h2><div className="form-grid">
+    </fieldset><fieldset disabled={busy}><legend>Materiais e fornecedores</legend><div className="form-grid">
     <label>Buscar material<input value={query} onChange={e => setQuery(e.target.value)} placeholder="Código ou descrição"/></label>
     <label>Item<select value={code} onChange={e => setCode(e.target.value)}><option value="">Selecione</option>
     {Object.entries(items).filter(([k,v]) => k === code || (k+' '+v.description).toLowerCase().includes(query.toLowerCase())).map(([k,v]) =>
@@ -54,11 +54,11 @@ function Company({ onSave }) {
     {selected && <><label>Descrição<input required value={selected.description} onChange={e => editItem('description',e.target.value)}/></label>
     <label>Fornecedor<input value={selected.supplier || ''} onChange={e => editItem('supplier',e.target.value)}/></label>
     <label>Custo por {catalog[code]?.unit || 'unidade do material'} (R$)<input required type="number" min="0" step="any" value={selected.price} onChange={e => editItem('price',e.target.value)}/></label></>}
-    </div><h2>Capa do orçamento</h2><label>Imagem de apresentação (até 3 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => upload(e.target.files[0])}/></label>
+    </div></fieldset><fieldset disabled={busy}><legend>Capa do orçamento</legend><label>Imagem de apresentação (até 3 MB)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => upload(e.target.files[0])}/></label>
     {config.cover && <><img alt="Capa selecionada" style={{display:'block',maxHeight:180,maxWidth:'100%'}} src={'data:image/'+(config.cover.startsWith('/9j/')?'jpeg':config.cover.startsWith('UklG')?'webp':'png')+';base64,'+config.cover}/>
     <button type="button" onClick={() => change('cover','')}>Remover capa personalizada</button></>}
-    <div className="section-footer"><button className="primary">Salvar configurações</button></div>
-    </fieldset></form>}</>
+    </fieldset><div className="section-footer"><button disabled={busy} className="primary">Salvar configurações</button></div>
+    </form>}</>
 }
 
 export default function Settings({member,close,onSave}) {

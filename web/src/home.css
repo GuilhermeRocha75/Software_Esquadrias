@@ -445,3 +445,36 @@
 .employees input { min-width: 110px; width: 100%; box-sizing: border-box; }
 .employees .employee-save { width: auto; padding: 6px 10px; font-size: 13px; border-radius: 7px; background: #e7f1fa; color: #144e78; border: 1px solid #b2ccde; white-space: nowrap; }
 @media (max-width: 640px) { .settings-layout { grid-template-columns: 1fr; } .settings-layout nav { display: flex; } }
+
+.settings-panel input, .settings-panel select {
+    min-height: 40px;
+    max-width: 100%;
+    box-sizing: border-box;
+    padding: 8px 12px;
+    border: 1px solid #a9bdca;
+    border-radius: 8px;
+    color: #183448;
+    background: #f8fbfd;
+    font: inherit;
+}
+.settings-panel input:focus, .settings-panel select:focus {
+    outline: 2px solid #327aa4;
+    outline-offset: 2px;
+    background: white;
+}
+.settings-panel input[name="login"] { border-left: 3px solid #36809b; font-weight: 600; }
+.company-form { display: grid; gap: 18px; }
+.company-form fieldset {
+    min-width: 0;
+    margin: 0;
+    padding: 18px clamp(14px, 3vw, 28px) 24px;
+    background: white;
+    border: 1px solid #cfdee6;
+    border-radius: 14px;
+    box-shadow: 0 4px 16px #173c5210;
+}
+.company-form legend { padding: 4px 10px; background: #ebf4f7; border-radius: 6px; color: #184762; font-size: 1.1rem; font-weight: 700; }
+.company-form .form-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(220px,100%),1fr)); gap: 16px; }
+.company-form label { display: grid; gap: 6px; min-width: 0; font-weight: 600; color: #29495d; }
+.company-form input[type=file] { border-style: dashed; padding: 14px; }
+.company-form img { margin: 14px 0; border-radius: 8px; }

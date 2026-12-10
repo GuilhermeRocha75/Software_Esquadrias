@@ -6,12 +6,13 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const [query, setQuery] = useState('')
+  const [expanded, setExpanded] = useState(false)
   const normalize = value => String(value ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
   const term = normalize(query)
   const digits = term.replace(/\D/g,'')
   const matches = term ? rows.filter(row =>
     [row.name,row.client_code,row.legacy_code,row.city,row.document_number,row.phone].some(v => normalize(v).includes(term)) ||
-    (digits && /^[\d\s()./+\-]+$/.test(term) && [row.phone,row.document_number].some(v => String(v || '').replace(/\D/g,'').includes(digits)))) : []
+    (digits && /^[\d\s()./+\-]+$/.test(term) && [row.phone,row.document_number].some(v => String(v || '').replace(/\D/g,'').includes(digits)))) : rows
   const id = quote.customerId || ''
   useEffect(() => {
     let active = true
@@ -19,6 +20,7 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
     return () => { active = false }
   }, [])
   function select(row, reset = true) {
+    setExpanded(false)
     setQuery('')
     setMessage('')
     if (reset) resetItems()
@@ -48,15 +50,15 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
     if (row) select(row, row.id !== id)
   }
   return <>
-    <form className="customer-search" onSubmit={event => {
+    <form className="customer-search" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setExpanded(false) }} onKeyDown={e => { if (e.key === 'Escape') setExpanded(false) }} onSubmit={event => {
       event.preventDefault()
-      if (matches.length === 1) choose(matches[0])
+      if (expanded && matches.length === 1) choose(matches[0])
     }}>
-      <label>Buscar cliente<input type="search" disabled={busy} value={query} onChange={e => setQuery(e.target.value)}
+      <label>Buscar cliente<input type="search" disabled={busy} value={query} onFocus={() => setExpanded(true)} onClick={() => setExpanded(true)} onChange={e => { setQuery(e.target.value); setExpanded(true) }}
         placeholder="Nome, código, CPF/CNPJ, cidade ou telefone" /></label>
-      {term && <ul>{matches.map(row => <li key={row.id}><button type="button" disabled={busy} onClick={() => choose(row)}>
+      {expanded && <ul>{matches.map(row => <li key={row.id}><button type="button" disabled={busy} onClick={() => choose(row)}>
         {row.client_code} · {row.name} {row.city && '· ' + row.city}</button></li>)}</ul>}
-      {term && !matches.length && <span>Nenhum cliente encontrado.</span>}
+      {expanded && !matches.length && <span>Nenhum cliente encontrado.</span>}
     </form>
     {children}
     <div className="section-footer">

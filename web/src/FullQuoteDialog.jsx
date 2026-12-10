@@ -74,7 +74,7 @@ const noteOptions = [
     'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
 ]
 
-export default function FullQuoteDialog({ saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
+export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
   const [saveMessage, setSaveMessage] = useState('')
   const dialog = useRef(null)
   useEffect(() => {
@@ -109,7 +109,7 @@ export default function FullQuoteDialog({ saving, quote, setQuote, items, data, 
   return <dialog ref={dialog} className="full-quote-dialog" aria-labelledby="quote-pdf-title" onCancel={close}
     >
     <div className="modal-head"><div><strong id="quote-pdf-title">Orçamento completo em PDF</strong>
-      <span>{quote.client} · {quote.number}</span></div><button autoFocus onClick={close} aria-label="Fechar">×</button></div>
+      <span>{quote.client} · {quote.number}</span></div><button className="secondary" onClick={backToItems}>← Voltar para itens</button><button autoFocus onClick={close} aria-label="Fechar">×</button></div>
     <div className="full-quote-body">
       <CommercialQuote items={items} data={data} quote={quote} setQuote={setQuote} money={money} modelLabel={modelLabel} />
       <div className="form-grid">{[['payment', 'Condições de pagamento'], ['delivery', 'Prazo de entrega'], ['validity', 'Validade']].map(([key, label]) =>
