@@ -9,7 +9,7 @@ test('edição comercial no orçamento completo persiste e atualiza o PDF', asyn
         vertical_transoms: 0, horizontal_transoms: 0, glass_description: '04mm FLOAT INCOLOR',
         internal_finish: 'GUARNIÇÃO DE 70MM', external_finish: 'BARRA CHATA DE 30MM' },
     ]))
-    localStorage.setItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001', JSON.stringify({ client: 'Teste comercial', number: '001', date: '2026-11-16' }))
+    localStorage.setItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001', JSON.stringify({ customerId: 'fixture-customer', quotationId: 'fixture-quote', project: 'Obra de teste', client: 'Teste comercial', number: '001', date: '2026-11-16' }))
   })
   await page.goto('/')
   await expect(page.locator('.home-summary .summary-line').first()).not.toContainText('—')
@@ -17,7 +17,7 @@ test('edição comercial no orçamento completo persiste e atualiza o PDF', asyn
   await page.getByRole('button', { name: /^Orçamentos/ }).click()
   const dialog = page.getByRole('dialog')
   for (const [label, value] of [['Fator de margem geral', '2'], ['Instalação (R$/m²)', '10'],
-    ['Instalação (R$/unidade)', '5'], ['Instalação fixa (R$)', '50'], ['Custo manual do item 1', '100']]) {
+    ['Instalação (R$/unidade)', '5'], ['Frete (R$)', '50'], ['Custo manual do item 1', '100']]) {
     await dialog.getByLabel(label, { exact: true }).fill(value)
   }
   await expect(dialog.locator('.sale-price strong')).toHaveText(/484,00/)

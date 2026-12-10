@@ -18,5 +18,10 @@ export async function accountRequest(path, method = 'GET', data) {
     const body = await response.json().catch(() => ({}))
     throw new Error(typeof body.detail === 'string' ? body.detail : 'Confira os dados e tente novamente.')
   }
+  if (response.headers.get('Content-Type')?.startsWith('application/pdf')) return response.blob()
   return response.status === 204 ? null : response.json()
+}
+
+export function documentHeaders(version) {
+  return { Authorization: 'Bearer ' + sessionStorage.getItem(sessionKey), 'X-Quotation-Version': version }
 }

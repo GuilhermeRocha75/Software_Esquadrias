@@ -17,13 +17,20 @@ def prepare(db):
     if not db.execute("SELECT to_regclass('login_sessions')").fetchone()[0]:
         db.execute((ROOT / "001_login.sql").read_text(encoding="utf-8"))
 
+    if not db.execute("SELECT to_regclass('quotation_documents')").fetchone()[0]:
+        db.execute((ROOT / "002_customer_history.sql").read_text(encoding="utf-8"))
+
 
 def seed(db, company, username, password_hash):
     cid = db.execute("""INSERT INTO companies(legal_name,trade_name,slug) VALUES (%s,%s,%s)
         ON CONFLICT(slug) DO UPDATE SET slug=excluded.slug RETURNING id""",
         (company, company, company.lower())).fetchone()[0]
+    default_hash = json.loads((ROOT / "demo_accounts.json").read_text())[0]["password_hash"]
+    db.execute("""INSERT INTO company_settings(company_id,settings)
+        VALUES (%s,jsonb_build_object('employee_initial_hash',%s::text)) ON CONFLICT(company_id)
+        DO UPDATE SET settings=excluded.settings || company_settings.settings""", (cid,default_hash))
     uid = db.execute("""INSERT INTO app_users(name,username,email,password_hash) VALUES (%s,%s,%s,%s)
-        ON CONFLICT(username) DO UPDATE SET password_hash=excluded.password_hash RETURNING id""",
+        ON CONFLICT(username) DO UPDATE SET username=excluded.username RETURNING id""",
         (username, username, username + "@teste.invalid", password_hash)).fetchone()[0]
     db.execute("""INSERT INTO company_memberships(company_id,user_id,role) VALUES (%s,%s,'ADMIN')
         ON CONFLICT(company_id,user_id) DO NOTHING""", (cid, uid))

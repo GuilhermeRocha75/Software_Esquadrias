@@ -15,7 +15,7 @@ const registered = ['OP-GOLDEN-01', 'OP-GOLDEN-08', 'OP-GOLDEN-03'].map((id) => 
 registered.push({ id: 'ui-FX', family: 'FX', width_mm: 1200, height_mm: 1000, quantity: 2,
   vertical_transoms: 0, horizontal_transoms: 0, glass_description: '04mm FLOAT INCOLOR',
   internal_finish: 'GUARNIÇÃO DE 70MM', external_finish: 'BARRA CHATA DE 30MM' })
-const quote = { client: 'CLIENTE TESTE C', clientCode: 'CLI-C', project: 'OBRA TESTE C', workCode: 'OBR-C',
+const quote = { customerId:'fixture-customer', quotationId:'fixture-quote', client: 'CLIENTE TESTE C', clientCode: 'CLI-C', project: 'OBRA TESTE C', workCode: 'OBR-C',
   number: 'CONF-FASE-C', phone: '', city: '', date: '2026-11-05', notes: '' }
 const panel = (page) => page.locator('.op-card')
 const openPanel = async (page) => {
@@ -157,7 +157,7 @@ test('cabeçalho, identificação e cor invalidam PDF e aproveitam os campos exi
   await closePanel(page)
   await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
   await page.getByLabel('Cliente *', { exact: true }).fill('CLIENTE ATUALIZADO')
-  await page.getByLabel('Código do cliente', { exact: true }).fill('CLI-NOVO')
+  await expect(page.getByLabel('Código do cliente', { exact: true })).not.toBeEditable()
   await page.getByLabel('Código da obra', { exact: true }).fill('OBR-NOVA')
   await page.getByLabel('Obra', { exact: true }).fill('OBRA ATUALIZADA')
   await openPanel(page)
@@ -165,15 +165,15 @@ test('cabeçalho, identificação e cor invalidam PDF e aproveitam os campos exi
   await panel(page).getByRole('group', { name: 'Cor do croqui do item 01' }).getByRole('button', { name: 'Preto' }).click()
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   const result = await generate(page)
-  for (const value of ['CLIENTE ATUALIZADO', 'CLI-NOVO', 'OBR-NOVA', 'OBRA ATUALIZADA', 'SALA-FIXO']) expect(result.decoded.text).toContain(value)
+  for (const value of ['CLIENTE ATUALIZADO', 'CLI-C', 'OBR-NOVA', 'OBRA ATUALIZADA', 'SALA-FIXO']) expect(result.decoded.text).toContain(value)
   expect(result.response.request().postDataJSON().layout_request.production_order.items[0].finish_key).toBe('PRETO')
   await expect(panel(page).getByRole('group', { name: 'Cor do croqui do item 01' }).getByRole('button', { name: 'Preto' })).toHaveAttribute('aria-pressed', 'true')
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001')))
-  expect(saved.clientCode).toBe('CLI-NOVO')
+  expect(saved.clientCode).toBe('CLI-C')
   expect(saved.workCode).toBe('OBR-NOVA')
   await page.reload()
   await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
-  await expect(page.getByLabel('Código do cliente', { exact: true })).toHaveValue('CLI-NOVO')
+  await expect(page.getByLabel('Código do cliente', { exact: true })).toHaveValue('CLI-C')
   await openPanel(page)
   await expect(panel(page).getByLabel('Identificação do item 01', { exact: true })).toHaveValue('SALA-FIXO')
   await expect(panel(page).getByRole('link')).toHaveCount(0) // PDF bytes/URLs are not persisted.
@@ -184,7 +184,7 @@ test('dados técnicos incompletos ou rejeitados pela Engine não geram PDF', asy
   let pdfCalls = 0
   page.on('request', (request) => { if (request.url().endsWith('/production-orders/pdf')) pdfCalls++ })
   await generateButton(page).click()
-  await expect(panel(page).getByRole('alert')).toContainText('medidas positivas')
+  await expect(panel(page).getByRole('alert')).toContainText('recalcule')
   await closePanel(page)
   await page.getByRole('button', { name: /^Itens do orçamento/ }).click()
   await page.locator('.items-card').getByTitle('Editar', { exact: true }).click()
@@ -193,8 +193,7 @@ test('dados técnicos incompletos ou rejeitados pela Engine não geram PDF', asy
   await page.locator('form button[type=submit]').click()
   await openPanel(page)
   await generateButton(page).click()
-  await expect(panel(page).getByRole('alert')).toContainText('HTTP 422')
-  await expect(panel(page).getByRole('alert')).toContainText('Geometria FX inválida')
+  await expect(panel(page).getByRole('alert')).toContainText('recalcule')
   expect(pdfCalls).toBe(0)
 })
 
@@ -223,13 +222,14 @@ test('resposta atrasada não restaura PDF antigo depois de alteração do pedido
   const gate = new Promise((resolve) => { release = resolve })
   const received = new Promise((resolve) => { captured = resolve })
   const completed = new Promise((resolve) => { delivered = resolve })
-  await page.route('**/api/v1/production-orders/pdf', async (route) => {
+  const delayPdf = async (route) => {
     const response = await route.fetch()
     captured()
     await gate
     await route.fulfill({ response }).catch(() => {}) // Request can be aborted by the edit.
     delivered()
-  })
+  }
+  await page.route('**/api/v1/production-orders/pdf', delayPdf)
   await generateButton(page).click()
   await received
   await closePanel(page)
@@ -242,7 +242,7 @@ test('resposta atrasada não restaura PDF antigo depois de alteração do pedido
   await expect(generateButton(page)).toBeEnabled()
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   await expect(panel(page).getByText('O pedido ou a seleção mudou.', { exact: false })).toBeVisible()
-  await page.unroute('**/api/v1/production-orders/pdf')
+  await page.unroute('**/api/v1/production-orders/pdf', delayPdf)
   const result = await generate(page)
   expect(result.decoded.text).toContain('OBRA MAIS NOVA')
 })

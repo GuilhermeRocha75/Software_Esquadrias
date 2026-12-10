@@ -57,6 +57,8 @@ app = FastAPI(
 
 from .accounts import router as accounts_router
 app.include_router(accounts_router)
+from .customer_history import document_destination, keep_document, router as history_router
+app.include_router(history_router)
 
 def _cors_origins() -> list[str]:
     raw = os.getenv("CORS_ALLOWED_ORIGINS")
@@ -102,12 +104,30 @@ def _production_image_store():
         raise HTTPException(status_code=503, detail="Armazenamento privado de imagens da OP indisponível.") from None
 
 
+def company_images(image_store, destination, company_id):
+    if not isinstance(destination, tuple):
+        return image_store
+    member = destination[3]
+    if company_id != member["company_id"]:
+        raise HTTPException(403, "Documento de outra empresa.")
+    if image_store is None or image_store.manifest.company_id == company_id:
+        return image_store
+    # O manifesto histórico instalado na Fenster foi criado com o UUID da demonstração.
+    if member["slug"] == "fenster" and str(image_store.manifest.company_id) == "00000000-0000-0000-0000-000000000001":
+        manifest = image_store.manifest.model_copy(update={"company_id": company_id})
+        return ProductionImageStore(image_store.root, manifest)
+    return None
+
+
 @app.post("/api/v1/quotes/full-pdf", response_class=Response)
-def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store)):
+def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     try:
+        image_store = company_images(image_store, destination, payload.company_id)
         pdf, missing = render_quote(payload, image_store, os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS"))
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if isinstance(destination, tuple):
+        keep_document(destination, "orcamento", payload.number, pdf, payload)
     return Response(pdf, media_type="application/pdf", headers={
         "Content-Disposition": 'inline; filename="orcamento-completo.pdf"',
         "Cache-Control": "no-store",
@@ -125,9 +145,10 @@ def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depe
 
 
 @app.post("/api/v1/production-orders/pdf-readiness", response_model=ProductionPdfReadiness)
-def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store)) -> ProductionPdfReadiness:
+def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)) -> ProductionPdfReadiness:
     """Check review assets/findings; manufacturing release remains unavailable."""
     try:
+        image_store = company_images(image_store, destination, payload.production_order.company_id)
         layout = prepare_production_layout(payload, image_store=image_store)
         return production_pdf_readiness(layout, image_store=image_store)
     except ValueError as exc:
@@ -135,14 +156,17 @@ def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_st
 
 
 @app.post("/api/v1/production-orders/pdf", responses={200: {"content": {"application/pdf": {}}}, 409: {"description": "Emissão para fabricação bloqueada"}})
-def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store)):
+def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     """Return private, non-cacheable review PDF; never an authorized production OP."""
     try:
+        image_store = company_images(image_store, destination, payload.layout_request.production_order.company_id)
         layout = prepare_production_layout(payload.layout_request, image_store=image_store)
         readiness = production_pdf_readiness(layout, image_store=image_store)
         if payload.purpose == "PRODUCTION":
             raise HTTPException(status_code=409, detail={"code": "FABRICATION_BLOCKED", **readiness.model_dump(mode="json")})
         result = render_production_pdf(layout, image_store=image_store, model_headings=pdf_model_headings(payload.layout_request))
+        if isinstance(destination, tuple):
+            keep_document(destination, "op-conferencia", payload.layout_request.production_order.order_id, result.content, payload)
         return Response(content=result.content, media_type="application/pdf", headers={
             "Content-Disposition": f'inline; filename="op-conferencia-{layout.layout_sha256[:12]}.pdf"',
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",

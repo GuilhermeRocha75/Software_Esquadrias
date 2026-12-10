@@ -1,12 +1,13 @@
+import { documentHeaders } from './accountApi'
 import { useEffect, useRef, useState } from 'react'
 import { calculateQuote } from './commercialQuote.js'
-import { buildProductionLayoutRequest, DEMO_COMPANY_ID, selectedProfileColor } from './productionOrderRequest.js'
+import { buildProductionLayoutRequest, selectedProfileColor } from './productionOrderRequest.js'
 import CommercialQuote from './CommercialQuote.jsx'
 import './full-quote.css'
 
-const company = import.meta.env.VITE_COMPANY_ID || DEMO_COMPANY_ID
 
-function PdfActions({ payload, apiUrl, number }) {
+
+function PdfActions({ payload, apiUrl, number, persistQuote }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -22,8 +23,10 @@ function PdfActions({ payload, apiUrl, number }) {
     setError('')
     setResult(null)
     try {
+      const saved = await persistQuote()
+      const document = { ...JSON.parse(payload), number: saved.number }
       const response = await fetch(apiUrl + '/api/v1/quotes/full-pdf', {
-        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: payload,
+        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', ...documentHeaders(saved.versionId) }, body: JSON.stringify(document),
       })
       if (!response.ok) {
         const detail = (await response.json().catch(() => ({}))).detail
@@ -71,7 +74,7 @@ const noteOptions = [
     'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
 ]
 
-export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel }) {
+export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
   const dialog = useRef(null)
   useEffect(() => {
     const node = dialog.current
@@ -89,9 +92,9 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
   else {
     try {
       const metadata = Object.fromEntries(items.map(item => [item.id, { finishKey: colors[item.id] || item.finish_key }]))
-      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, company)
+      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, companyId)
       payload = JSON.stringify({
-        company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
+        company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
         date: (quote.date || '').split('-').reverse().join('/'), notes: noteOptions.filter(note => selectedNotes.includes(note)).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
@@ -124,7 +127,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
           <td>{result ? money(result.rows[i].total) : '—'}</td></tr>)}</tbody></table></div>
       {result && <div className="summary-line"><span>Total com instalação</span><strong>{money(result.total)}</strong></div>}
       {message && <p role="status">{message}</p>}
-      <PdfActions key={payload || 'empty'} payload={payload} apiUrl={apiUrl} number={quote.number} />
+      <PdfActions persistQuote={persistQuote} key={payload || 'empty'} payload={payload} apiUrl={apiUrl} number={quote.number} />
     </div>
   </dialog>
 }

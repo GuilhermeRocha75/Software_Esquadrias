@@ -1,10 +1,10 @@
 // Somente conferência; os dados técnicos são encaminhados sem fórmulas locais.
-async function post(apiUrl, endpoint, body, { fetchImpl = globalThis.fetch, signal } = {}) {
+async function post(apiUrl, endpoint, body, { fetchImpl = globalThis.fetch, signal, headers = {} } = {}) {
   let response
   try {
     response = await fetchImpl(`${apiUrl.replace(/\/+$/, '')}/api/v1/production-orders/${endpoint}`, {
       method: 'POST', cache: 'no-store', signal,
-      headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
     })
   } catch (error) {
     if (error.name === 'AbortError' || signal?.aborted) throw error
@@ -37,9 +37,9 @@ export async function fetchProductionOrderReadiness(apiUrl, layoutRequest, optio
 }
 
 export async function fetchProductionOrderReview(apiUrl, layoutRequest, {
-  fetchImpl = globalThis.fetch, signal,
+  fetchImpl = globalThis.fetch, signal, headers = {},
 } = {}) {
-  const response = await post(apiUrl, 'pdf', { layout_request: layoutRequest, purpose: 'REVIEW' }, { fetchImpl, signal })
+  const response = await post(apiUrl, 'pdf', { layout_request: layoutRequest, purpose: 'REVIEW' }, { fetchImpl, signal, headers })
   if (!response.headers.get('Content-Type')?.startsWith('application/pdf') ||
     response.headers.get('X-OP-Mode') !== 'REVIEW' ||
     response.headers.get('X-OP-Fabrication-Allowed') !== 'false') {

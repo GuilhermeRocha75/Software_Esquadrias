@@ -40,7 +40,7 @@ class Customer(BaseModel):
     document_number: str = Field(default="", max_length=30)
 
 
-MEMBER = """SELECT m.id, m.company_id, u.username, c.legal_name AS company, m.role
+MEMBER = """SELECT m.id, m.company_id, m.user_id, c.slug, u.name, u.username, c.legal_name AS company, m.role
     FROM company_memberships m JOIN companies c ON m.company_id=c.id
     JOIN app_users u ON m.user_id=u.id """
 ACTIVE = "m.active AND c.active AND u.active"
@@ -64,7 +64,9 @@ def session(authorization: str = Header(default=""), db=Depends(connection)):
 @router.post("/login")
 def login(data: Credentials, response: Response, db=Depends(connection)):
     rows = db.execute(MEMBER.replace("m.role", "m.role, u.password_hash") +
-                      " WHERE u.username=%s AND " + ACTIVE, (data.username.strip(),)).fetchall()
+                      """ WHERE (u.username=%s OR (position('@' in u.username)=0 AND
+                      u.username || '@' || c.slug=%s)) AND """ + ACTIVE,
+                      (data.username.strip().lower(), data.username.strip().lower())).fetchall()
     try:
         passwords.verify(rows[0]["password_hash"] if rows and rows[0]["password_hash"] else dummy_hash, data.password)
     except VerifyMismatchError:
@@ -89,7 +91,7 @@ def logout(authorization: str = Header(), member=Depends(session), db=Depends(co
     db.execute("DELETE FROM login_sessions WHERE token_digest=%s", (digest(authorization.split()[1]),))
 
 
-COLUMNS = "id,name,phone,city,client_code,document_number"
+COLUMNS = "id,name,phone,city,client_code,document_number,legacy_code"
 
 
 @router.get("/customers")
@@ -118,16 +120,18 @@ def customer(customer_id: UUID, member=Depends(session), db=Depends(connection))
 
 @router.post("/customers", status_code=201)
 def create(data: Customer, member=Depends(writer), db=Depends(connection)):
+    code = db.execute("UPDATE companies SET next_customer=next_customer+1 WHERE id=%s RETURNING next_customer",
+                      (member["company_id"],)).fetchone()["next_customer"]
     return db.execute(f"""INSERT INTO customers(company_id,name,phone,city,client_code,document_number)
         VALUES (%s,%s,%s,%s,%s,%s) RETURNING {COLUMNS}""",
-        (member["company_id"], data.name, data.phone, data.city, data.client_code, data.document_number)).fetchone()
+        (member["company_id"], data.name, data.phone, data.city, str(code), data.document_number)).fetchone()
 
 
 @router.put("/customers/{customer_id}")
 def update(customer_id: UUID, data: Customer, member=Depends(writer), db=Depends(connection)):
-    return found(db.execute(f"""UPDATE customers SET name=%s,phone=%s,city=%s,client_code=%s,document_number=%s
+    return found(db.execute(f"""UPDATE customers SET name=%s,phone=%s,city=%s,document_number=%s
         WHERE company_id=%s AND id=%s RETURNING {COLUMNS}""",
-        (data.name, data.phone, data.city, data.client_code, data.document_number, member["company_id"], customer_id)).fetchone())
+        (data.name, data.phone, data.city, data.document_number, member["company_id"], customer_id)).fetchone())
 
 
 @router.delete("/customers/{customer_id}", status_code=204)
@@ -137,3 +141,63 @@ def remove(customer_id: UUID, member=Depends(writer), db=Depends(connection)):
                          (member["company_id"], customer_id)).fetchone())
     except psycopg.errors.ForeignKeyViolation:
         raise HTTPException(409, "Cliente vinculado a uma obra.")
+
+
+class Employee(BaseModel):
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    login: str = Field(pattern=r"^[a-z0-9][a-z0-9._-]{0,59}$")
+    password: str | None = Field(default=None, min_length=4, max_length=256)
+
+
+class PasswordChange(BaseModel):
+    current: str = Field(max_length=256)
+    password: str = Field(min_length=4, max_length=256)
+
+
+def manager(member=Depends(session)):
+    if member["role"] not in ("ADMIN", "OWNER"):
+        raise HTTPException(403, "Apenas administradores podem gerenciar funcionários.")
+    return member
+
+
+@router.get("/employees")
+def employees(member=Depends(manager), db=Depends(connection)):
+    return db.execute(MEMBER + " WHERE m.company_id=%s AND " + ACTIVE + " ORDER BY u.name",
+                      (member["company_id"],)).fetchall()
+
+
+@router.post("/employees", status_code=201)
+def add_employee(data: Employee, member=Depends(manager), db=Depends(connection)):
+    if not member["slug"]:
+        raise HTTPException(409, "Configure o identificador da empresa.")
+    if data.password:
+        initial_hash = passwords.hash(data.password)
+    else:
+        settings = db.execute("SELECT settings->>'employee_initial_hash' AS hash FROM company_settings WHERE company_id=%s",
+                              (member["company_id"],)).fetchone()
+        if not settings or not settings["hash"]:
+            raise HTTPException(422, "Informe uma senha inicial para esta empresa.")
+        initial_hash = settings["hash"]
+    username = f"{data.login}@{member['slug']}"
+    try:
+        row = db.execute("""INSERT INTO app_users(name,username,email,password_hash)
+            VALUES (%s,%s,%s,%s) RETURNING id,username""",
+            (data.name, username, username + ".invalid", initial_hash)).fetchone()
+        db.execute("INSERT INTO company_memberships(company_id,user_id,role) VALUES (%s,%s,'SALES')",
+                   (member["company_id"], row["id"]))
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(409, "Este login já está cadastrado.")
+    return {"username": username}
+
+
+@router.put("/profile/password", status_code=204)
+def change_password(data: PasswordChange, authorization: str = Header(), member=Depends(session), db=Depends(connection)):
+    user = db.execute("SELECT password_hash FROM app_users WHERE id=%s FOR UPDATE", (member["user_id"],)).fetchone()
+    try:
+        passwords.verify(user["password_hash"], data.current)
+    except VerifyMismatchError:
+        raise HTTPException(400, "Senha atual incorreta.")
+    db.execute("UPDATE app_users SET password_hash=%s WHERE id=%s", (passwords.hash(data.password), member["user_id"]))
+    db.execute("""DELETE FROM login_sessions s USING company_memberships m
+        WHERE s.membership_id=m.id AND m.user_id=%s AND token_digest<>%s""",
+        (member["user_id"], digest(authorization.split()[1])))

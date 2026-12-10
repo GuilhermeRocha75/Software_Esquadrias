@@ -1,6 +1,7 @@
+import { documentHeaders } from './accountApi'
 import { useEffect, useRef, useState } from 'react'
 import { generateProductionOrderReview } from './productionOrderPdf.js'
-import { buildProductionLayoutRequest, DEMO_COMPANY_ID, explainProductionBlocker, selectedProfileColor } from './productionOrderRequest.js'
+import { buildProductionLayoutRequest, explainProductionBlocker, selectedProfileColor } from './productionOrderRequest.js'
 import './production-order.css'
 
 
@@ -15,7 +16,7 @@ function readMetadata(key) {
   } catch { return {} }
 }
 
-export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, editing, companyId }) {
+export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, editing, companyId, persistQuote }) {
   const storageKey = `software-esquadrias-op-items:${companyId}`
   const [metadata, setMetadata] = useState(() => readMetadata(storageKey))
   const [excluded, setExcluded] = useState([])
@@ -24,7 +25,8 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
   const [link, setLink] = useState(null)
   const active = useRef(null)
   const selected = items.filter((item) => !excluded.includes(item.id)).map((item) => item.id)
-  const revision = JSON.stringify([items, quote, metadata, selected, editing, apiUrl])
+  const { version, versionId, ...header } = quote
+  const revision = JSON.stringify([items, header, metadata, selected, editing, apiUrl])
   const currentRevision = useRef(revision)
   currentRevision.current = revision
   const current = job?.revision === revision ? job : null
@@ -61,9 +63,10 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
     const isCurrent = () => !controller.signal.aborted && currentRevision.current === revision && active.current === controller
     setJob({ revision, phase: 'CHECKING' })
     try {
-      const request = buildProductionLayoutRequest(items, quote, selected, metadata, import.meta.env.VITE_COMPANY_ID || DEMO_COMPANY_ID)
+      const saved = await persistQuote()
+      const request = buildProductionLayoutRequest(items, { ...quote, number: saved.number }, selected, metadata, companyId)
       const result = await generateProductionOrderReview(apiUrl, request, {
-        signal: controller.signal,
+        signal: controller.signal, headers: documentHeaders(saved.versionId),
         onReadiness: (readiness) => {
           if (isCurrent()) setJob({ revision, phase: 'GENERATING', readiness })
         },
