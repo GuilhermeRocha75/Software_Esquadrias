@@ -2,7 +2,7 @@
 
 No Windows, instale o servidor nativo pelo PowerShell com winget install --exact --id PostgreSQL.PostgreSQL.16 --interactive. No assistente, instale PostgreSQL Server, escolha uma senha para postgres e mantenha a porta 5432. Se usar outra porta, defina ESQUADRIAS_PG_PORT. Em uma instalação nova do software, execute INSTALAR_SOFTWARE.bat. Feche uma instância anterior com PARAR_SOFTWARE.bat e abra INICIAR_SOFTWARE.bat. Na primeira configuração, informe a senha do postgres. O iniciador cria o usuário da aplicação e o banco esquadrias_demo. A credencial da aplicação fica protegida pelo Windows no perfil do usuário. A migração de cadastros de um volume Docker anterior exige backup e restauração.
 
-Entre com adm1 para Fenster ou adm2 para Menster usando as senhas de teste combinadas. Em Cadastro de Cliente, preencha os dados e clique em Salvar cliente. Abra outra janela privada e entre como a outra empresa. A carteira deve estar vazia no primeiro acesso. As duas empresas podem salvar o mesmo CPF/CNPJ. Use Sair para trocar a conta.
+Entre com adm1 para Fenster ou adm2 para Meister usando as senhas de teste combinadas. Em Cadastro de Cliente, preencha os dados e clique em Salvar cliente. Abra outra janela privada e entre como a outra empresa. A carteira deve estar vazia no primeiro acesso. As duas empresas podem salvar o mesmo CPF/CNPJ. Use Sair para trocar a conta.
 
 A carteira fica no PostgreSQL da API. Para comparar sessões, use dois perfis de navegador apontando para a mesma aplicação. Para compartilhar entre computadores, ambos precisam usar a mesma API e o mesmo banco. O iniciador local escuta na interface de loopback.
 

@@ -21,10 +21,14 @@ def prepare(db):
         db.execute((ROOT / "002_customer_history.sql").read_text(encoding="utf-8"))
 
 
-def seed(db, company, username, password_hash):
+def seed(db, company, username, password_hash, slug=None):
     cid = db.execute("""INSERT INTO companies(legal_name,trade_name,slug) VALUES (%s,%s,%s)
         ON CONFLICT(slug) DO UPDATE SET slug=excluded.slug RETURNING id""",
-        (company, company, company.lower())).fetchone()[0]
+        (company, company, slug or company.lower())).fetchone()[0]
+    if slug == "menster" and username == "adm2":
+        db.execute("""UPDATE companies SET legal_name=%s,
+            trade_name=CASE WHEN trade_name='Menster' THEN %s ELSE trade_name END
+            WHERE id=%s AND legal_name='Menster'""", (company, company, cid))
     default_hash = json.loads((ROOT / "demo_accounts.json").read_text())[0]["password_hash"]
     db.execute("""INSERT INTO company_settings(company_id,settings)
         VALUES (%s,jsonb_build_object('employee_initial_hash',%s::text)) ON CONFLICT(company_id)
