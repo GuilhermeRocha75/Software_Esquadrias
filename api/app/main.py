@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import os
+from contextlib import ExitStack
+from zipfile import ZipFile
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.responses import Response
@@ -35,7 +37,7 @@ from .production_schemas import ProductionOrderRequest, ProductionOrder
 from .production_service import build_production_order
 from .production_layout import ProductionLayoutRequest, ProductionLayoutDocument, prepare_production_layout
 from .quote_pdf import QuotePdf, render_quote
-from .production_images import ProductionImageManifest, ProductionImageStore
+from .production_images import MeisterQuoteImages, ProductionImageManifest, ProductionImageStore
 from .production_pdf import ProductionPdfRequest, ProductionPdfReadiness, production_pdf_readiness, render_production_pdf, pdf_model_headings
 from .schemas import (
     FixoItemRequest, FixoPurchasePlanRequest,
@@ -132,7 +134,13 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
             db, _, _, member = destination
             config = read_config(db, member["company_id"])
             cover = config.cover or (None if member["slug"] == "fenster" else "")
-        pdf, missing = render_quote(payload, image_store, os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS"), cover)
+        directory = os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS")
+        with ExitStack() as resources:
+            if isinstance(destination, tuple) and member["slug"] in {"menster", "meister"}:
+                archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
+                image_store = MeisterQuoteImages(archive, payload.company_id)
+                directory = None
+            pdf, missing = render_quote(payload, image_store, directory, cover)
 
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
