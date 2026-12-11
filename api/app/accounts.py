@@ -63,10 +63,14 @@ def session(authorization: str = Header(default=""), db=Depends(connection)):
 
 @router.post("/login")
 def login(data: Credentials, response: Response, db=Depends(connection)):
+    username = data.username.strip().lower()
     rows = db.execute(MEMBER.replace("m.role", "m.role, u.password_hash") +
                       """ WHERE (u.username=%s OR (position('@' in u.username)=0 AND
                       u.username || '@' || c.slug=%s)) AND """ + ACTIVE,
-                      (data.username.strip().lower(), data.username.strip().lower())).fetchall()
+                      (username, username)).fetchall()
+    if username == "adm2" and len(rows) > 1:
+        # O administrador de demonstração usa o mesmo vínculo de adm2@menster.
+        rows = [row for row in rows if row["slug"] == "menster"]
     try:
         passwords.verify(rows[0]["password_hash"] if rows and rows[0]["password_hash"] else dummy_hash, data.password)
     except VerifyMismatchError:
