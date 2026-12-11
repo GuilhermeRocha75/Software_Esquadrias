@@ -63,7 +63,36 @@ try {
     if ($LASTEXITCODE) { throw 'Falha ao instalar as bibliotecas da interface.' }
     & .\.venv\Scripts\python.exe tools\restaurar_croquis.py
     if ($LASTEXITCODE) { throw 'Falha ao instalar os croquis.' }
-    & "$PSScriptRoot\iniciar_software.ps1"
+    if ($env:DATABASE_URL) {
+        & "$PSScriptRoot\iniciar_software.ps1"
+        exit $LASTEXITCODE
+    }
+
+    $port = $env:ESQUADRIAS_PG_PORT
+    if (-not $port) {
+        $port = Read-Host 'Porta do PostgreSQL local (Enter para 5042)'
+        if (-not $port) { $port = '5042' }
+    }
+    if ($port -notmatch '^\d{1,5}$' -or [int]$port -lt 1 -or [int]$port -gt 65535) { throw 'Porta invalida.' }
+    $env:ESQUADRIAS_PG_PORT = $port
+    function Test-LocalPostgres {
+        & .\.venv\Scripts\python.exe -c "import sys,psycopg; sys.exit(int(psycopg.pq.PGconn.ping(('host=127.0.0.1 port='+sys.argv[1]+' connect_timeout=2').encode()) != psycopg.pq.Ping.OK))" $port
+        return $LASTEXITCODE -eq 0
+    }
+    if (-not (Test-LocalPostgres)) {
+        $services = @(Get-Service -Name 'postgresql*' -ErrorAction SilentlyContinue)
+        if ($services.Count -eq 0) {
+            Write-Host "Instalando PostgreSQL 16. No assistente, selecione PostgreSQL Server, defina a senha de postgres e use a porta $port."
+            if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) { throw 'Instale o Instalador de Aplicativo da Microsoft para disponibilizar o winget.' }
+            & winget.exe install --exact --id PostgreSQL.PostgreSQL.16 --source winget --interactive --accept-package-agreements --accept-source-agreements
+            if ($LASTEXITCODE -ne 0) { throw 'A instalacao do PostgreSQL nao foi concluida.' }
+        } elseif ($services.Count -eq 1 -and $services[0].Status -eq 'Stopped') {
+            Start-Process powershell.exe -Verb RunAs -Wait -ArgumentList "-NoProfile -Command Start-Service -Name '$($services[0].Name)'"
+        }
+        if (-not (Test-LocalPostgres)) { throw "PostgreSQL indisponivel na porta $port. Confira a porta e o servico da instalacao e execute novamente." }
+    }
+    [Environment]::SetEnvironmentVariable('ESQUADRIAS_PG_PORT', $port, 'User')
+    & "$PSScriptRoot\iniciar_teste_banco.ps1"
     exit $LASTEXITCODE
 } catch {
     [Console]::Error.WriteLine($_.Exception.Message)
