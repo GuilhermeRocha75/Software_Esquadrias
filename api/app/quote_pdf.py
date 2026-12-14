@@ -123,6 +123,7 @@ def render_quote(payload, store=None, directory=None, cover_image=None):
     if notes:
         story.extend([Spacer(1, 6), paragraph("Observações", 10, True)])
         story.extend(paragraph(note) for note in notes)
+    story.extend([Spacer(1, 12), paragraph("Orçamento elaborado com o software exclusivo da Meister.", 9)])
     def footer(canvas, document):
         canvas.setFont("Helvetica", 8)
         canvas.drawString(17*mm, 10*mm, "Croquis ilustrativos, sem escala.")

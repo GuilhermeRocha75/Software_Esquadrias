@@ -49,7 +49,7 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
             db.execute(
                 """SELECT q.id,q.quotation_number,p.name,p.work_code FROM quotations q
             JOIN projects p ON p.id=q.project_id AND p.company_id=q.company_id
-            WHERE q.id=%s AND q.company_id=%s AND p.customer_id=%s FOR UPDATE OF q""",
+            WHERE q.id=%s AND q.status <> 'DELETED' AND q.company_id=%s AND p.customer_id=%s FOR UPDATE OF q""",
                 (existing_id, cid, client["id"]),
             ).fetchone()
         )
@@ -122,6 +122,14 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
     )
 
 
+@router.delete("/quotations/{quotation_id}", status_code=204)
+def remove_quote(quotation_id: UUID, member=Depends(writer), db=Depends(connection)):
+    found(db.execute("""UPDATE quotations SET status='DELETED'
+        WHERE id=%s AND company_id=%s RETURNING id""",
+        (quotation_id, member["company_id"])).fetchone())
+    return Response(status_code=204)
+
+
 @router.get("/customers/{customer_id}/history")
 def history(customer_id: UUID, member=Depends(session), db=Depends(connection)):
     cid = member["company_id"]
@@ -135,8 +143,8 @@ def history(customer_id: UUID, member=Depends(session), db=Depends(connection)):
         v.id AS version_id,v.version_number,v.created_at,v.total,
         coalesce((SELECT jsonb_agg(jsonb_build_object('id',d.id,'kind',d.kind) ORDER BY d.created_at)
           FROM quotation_documents d WHERE d.version_id=v.id),'[]') AS documents
-        FROM projects p LEFT JOIN quotations q ON q.project_id=p.id AND q.company_id=p.company_id
-        LEFT JOIN quotation_versions v ON v.quotation_id=q.id WHERE p.company_id=%s AND p.customer_id=%s
+        FROM projects p JOIN quotations q ON q.project_id=p.id AND q.company_id=p.company_id
+        LEFT JOIN quotation_versions v ON v.quotation_id=q.id WHERE q.status <> 'DELETED' AND p.company_id=%s AND p.customer_id=%s
         ORDER BY p.name,q.quotation_number DESC,v.version_number DESC""",
         (cid, customer_id),
     ).fetchall()

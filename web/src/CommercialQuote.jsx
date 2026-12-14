@@ -1,8 +1,8 @@
 import React from 'react'
 import { calculateQuote } from './commercialQuote.js'
 
-function Numeric({ label, value, change, placeholder }) {
-  return <label>{label}<input type="number" step="any" aria-label={label} value={value}
+function Numeric({ label, value, change, placeholder, inTable }) {
+  return <label>{!inTable && label}<input type="number" step="any" aria-label={label} value={value}
     placeholder={placeholder} onChange={event => change(event.target.value)} /></label>
 }
 
@@ -30,8 +30,8 @@ export default function CommercialQuote({ items, data, quote, setQuote, money, m
         const item = items[i]
         const line = settings.lines?.[item.id] || {}
         return <tr key={item.id}><td>{i + 1}. {modelLabel(item)}</td><td>{item.quantity}</td><td>{money(data.items[i].unit_technical_cost)}</td>
-          <td><Numeric label={'Custo manual do item ' + (i + 1)} placeholder="Automático" value={line.cost ?? ''} change={v => setLine(item.id, 'cost', v)} /></td>
-          <td><Numeric label={'Fator do item ' + (i + 1)} placeholder={String(settings.factor || 1)} value={line.factor ?? ''} change={v => setLine(item.id, 'factor', v)} /></td>
+          <td><Numeric inTable label={'Custo manual do item ' + (i + 1)} placeholder="Automático" value={line.cost ?? ''} change={v => setLine(item.id, 'cost', v)} /></td>
+          <td><Numeric inTable label={'Fator do item ' + (i + 1)} placeholder={String(settings.factor || 1)} value={line.factor ?? ''} change={v => setLine(item.id, 'factor', v)} /></td>
           <td>{money(row.unit)}</td><td>{money(row.total)}</td></tr>
       })}</tbody></table></div>
       <div className="summary-line"><span>Esquadrias</span><strong>{money(result.subtotal)}</strong></div>

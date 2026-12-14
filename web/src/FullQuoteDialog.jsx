@@ -97,7 +97,7 @@ export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, 
       payload = JSON.stringify({
         company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
-        date: (quote.date || '').split('-').reverse().join('/'), notes: noteOptions.filter(note => selectedNotes.includes(note)).join('\n'),
+        date: (quote.date || '').split('-').reverse().join('/'), notes: [...noteOptions.filter(note => selectedNotes.includes(note)), options.customNotesEnabled && options.customNotes?.trim()].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({
           technical: entry.technical_input, label: request.context.item_labels[i].label, finish: entry.finish_key,
@@ -120,6 +120,8 @@ export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, 
             update('selectedNotes', event.target.checked ? [...selectedNotes, note] : selectedNotes.filter(value => value !== note))} />
           {note}
         </label>)}
+        <label><input type="checkbox" checked={!!options.customNotesEnabled} onChange={e => update('customNotesEnabled', e.target.checked)} /> Inserir observações personalizadas</label>
+        {options.customNotesEnabled && <label>Texto da observação<textarea rows={3} maxLength={4000} value={options.customNotes || ''} onChange={e => update('customNotes', e.target.value)} /></label>}
       </fieldset>
       <div className="table-scroll"><table><thead><tr><th>Item</th><th>Medidas (mm)</th><th>Qtd.</th><th>Cor do croqui</th><th>Total</th></tr></thead>
         <tbody>{items.map((item, i) => <tr key={item.id}><td>{i + 1} · {item.family || 'CR'}</td><td>{item.width_mm} × {item.height_mm}</td><td>{item.quantity}</td>
