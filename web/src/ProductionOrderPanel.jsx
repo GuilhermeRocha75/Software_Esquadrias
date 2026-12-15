@@ -1,9 +1,10 @@
+import { documentHeaders } from './accountApi'
 import { useEffect, useRef, useState } from 'react'
 import { generateProductionOrderReview } from './productionOrderPdf.js'
-import { buildProductionLayoutRequest, DEMO_COMPANY_ID, explainProductionBlocker, selectedProfileColor } from './productionOrderRequest.js'
+import { buildProductionLayoutRequest, explainProductionBlocker, selectedProfileColor } from './productionOrderRequest.js'
 import './production-order.css'
 
-const COMPANY_ID = import.meta.env.VITE_COMPANY_ID || DEMO_COMPANY_ID
+
 
 function readMetadata(key) {
   try {
@@ -15,8 +16,8 @@ function readMetadata(key) {
   } catch { return {} }
 }
 
-export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, editing }) {
-  const storageKey = `software-esquadrias-op-items:${COMPANY_ID}`
+export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, editing, companyId, persistQuote }) {
+  const storageKey = `software-esquadrias-op-items:${companyId}`
   const [metadata, setMetadata] = useState(() => readMetadata(storageKey))
   const [excluded, setExcluded] = useState([])
   const [job, setJob] = useState(null)
@@ -24,7 +25,8 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
   const [link, setLink] = useState(null)
   const active = useRef(null)
   const selected = items.filter((item) => !excluded.includes(item.id)).map((item) => item.id)
-  const revision = JSON.stringify([items, quote, metadata, selected, editing, apiUrl])
+  const { version, versionId, ...header } = quote
+  const revision = JSON.stringify([items, header, metadata, selected, editing, apiUrl])
   const currentRevision = useRef(revision)
   currentRevision.current = revision
   const current = job?.revision === revision ? job : null
@@ -61,9 +63,10 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
     const isCurrent = () => !controller.signal.aborted && currentRevision.current === revision && active.current === controller
     setJob({ revision, phase: 'CHECKING' })
     try {
-      const request = buildProductionLayoutRequest(items, quote, selected, metadata, COMPANY_ID)
+      const saved = await persistQuote()
+      const request = buildProductionLayoutRequest(items, { ...quote, number: saved.number }, selected, metadata, companyId)
       const result = await generateProductionOrderReview(apiUrl, request, {
-        signal: controller.signal,
+        signal: controller.signal, headers: documentHeaders(saved.versionId),
         onReadiness: (readiness) => {
           if (isCurrent()) setJob({ revision, phase: 'GENERATING', readiness })
         },
@@ -85,9 +88,15 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
     <div className="section-head op-head">
       <div><h2 id="op-title" className="section-title">Ordem de Produção de Conferência</h2>
         <p>Use os itens cadastrados para comparar com o Excel. Fabricação bloqueada.</p></div>
-      <button className="primary" onClick={generate} disabled={busy || editing || apiOnline === false || !selected.length}>
-        {busy ? (current.phase === 'CHECKING' ? 'Consultando pendências…' : 'Gerando PDF…') : 'Gerar OP de Conferência'}
-      </button>
+      <div className="op-file-actions">
+        <button className="primary" onClick={generate} disabled={busy || editing || apiOnline === false || !selected.length}>
+          {busy ? (current.phase === 'CHECKING' ? 'Consultando pendências…' : 'Gerando PDF…') : 'Gerar OP de Conferência'}
+        </button>
+        {currentLink && <>
+          <a className="secondary" href={currentLink.url} target="_blank" rel="noopener noreferrer">Visualizar PDF</a>
+          <a className="primary" href={currentLink.url} download={current.result.filename}>Baixar PDF</a>
+        </>}
+      </div>
     </div>
     <div className="op-body">
       <p className="op-review-mark">CONFERÊNCIA — NÃO FABRICAR</p>
@@ -137,10 +146,6 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
       {currentLink && <div className="op-result">
         <div className="op-result-summary">
           <div className="op-result-heading"><span aria-hidden="true" className="op-result-icon">✓</span><div><strong>PDF gerado</strong><p>{current.result.pages} {current.result.pages === 1 ? 'página' : 'páginas'} · Documento de conferência</p></div></div>
-          <div className="op-file-actions">
-            <a className="secondary" href={currentLink.url} target="_blank" rel="noopener noreferrer">Visualizar PDF</a>
-            <a className="primary" href={currentLink.url} download={current.result.filename}>Baixar PDF</a>
-          </div>
         </div>
         <p className="op-result-note">Revise as pendências antes de comparar com o Excel. A emissão para fabricação continua bloqueada.</p>
       </div>}

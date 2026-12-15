@@ -1,5 +1,5 @@
 -- Software Esquadrias — PostgreSQL schema v0.2 (SaaS / multiempresa)
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+-- PostgreSQL 13+ fornece gen_random_uuid() nativamente.
 
 CREATE TYPE platform_role AS ENUM ('USER','PLATFORM_ADMIN');
 CREATE TYPE company_role AS ENUM ('OWNER','ADMIN','SALES','ENGINEERING','PRODUCTION','FINANCE','VIEWER');

@@ -1,12 +1,13 @@
+import { documentHeaders } from './accountApi'
 import { useEffect, useRef, useState } from 'react'
 import { calculateQuote } from './commercialQuote.js'
-import { buildProductionLayoutRequest, DEMO_COMPANY_ID, selectedProfileColor } from './productionOrderRequest.js'
+import { buildProductionLayoutRequest, selectedProfileColor } from './productionOrderRequest.js'
 import CommercialQuote from './CommercialQuote.jsx'
 import './full-quote.css'
 
-const company = import.meta.env.VITE_COMPANY_ID || DEMO_COMPANY_ID
 
-function PdfActions({ payload, apiUrl, number }) {
+
+function PdfActions({ payload, apiUrl, number, persistQuote }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -22,8 +23,10 @@ function PdfActions({ payload, apiUrl, number }) {
     setError('')
     setResult(null)
     try {
+      const saved = await persistQuote()
+      const document = { ...JSON.parse(payload), number: saved.number }
       const response = await fetch(apiUrl + '/api/v1/quotes/full-pdf', {
-        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json' }, body: payload,
+        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', ...documentHeaders(saved.versionId) }, body: JSON.stringify(document),
       })
       if (!response.ok) {
         const detail = (await response.json().catch(() => ({}))).detail
@@ -38,18 +41,41 @@ function PdfActions({ payload, apiUrl, number }) {
       if (!controller.signal.aborted) setBusy(false)
     }
   }
-  return <>
-    <button className="primary" onClick={generate} disabled={busy || !payload}>{busy ? 'Gerando PDF…' : 'Gerar PDF do orçamento'}</button>
+  return <div className="full-quote-pdf">
+    <div className="op-file-actions">
+      <button className="primary" onClick={generate} disabled={busy || !payload}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10Zm0 0v7h7M8 15h8m-8 3h5" /></svg>
+        {busy ? 'Gerando PDF…' : 'Gerar PDF do orçamento'}
+      </button>
+      {result && <>
+        <a className="secondary" href={result.url} target="_blank" rel="noreferrer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6-10-6-10-6Z" /><circle cx="12" cy="12" r="2.5" /></svg>
+          Visualizar PDF
+        </a>
+        <a className="primary" href={result.url} download={'Orcamento-' + (number || 'completo').replace(/[^\w.-]/g, '-') + '.pdf'}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></svg>
+          Baixar PDF
+        </a>
+      </>}
+    </div>
     {error && <p role="alert" className="op-error">{error}</p>}
     {result && <div className="op-result" role="status"><strong>PDF gerado</strong>
       {result.missing && <p>Croqui indisponível nos itens {result.missing}. A ausência está indicada no documento.</p>}
-      <div className="op-file-actions"><a className="secondary" href={result.url} target="_blank" rel="noreferrer">Visualizar PDF</a>
-      <a className="primary" href={result.url} download={'Orcamento-' + (number || 'completo').replace(/[^\w.-]/g, '-') + '.pdf'}>Baixar PDF</a></div>
     </div>}
-  </>
+  </div>
 }
 
-export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, close, money, modelLabel }) {
+const noteOptions = [
+    'ESQUADRIAS EM PVC NA COR BRANCA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'INCLUSO REMOÇÃO E DESCARTE DAS ESQUADRIAS EXISTENTES.',
+    'INCLUSO SERVIÇOS DE GESSO NA CAIXA DE PERSIANA.',
+    'NÃO INCLUSO SERVIÇO DE ALVENARIA, CASO NECESSÁRIO.',
+    'ESQUADRIAS EM PVC NA COR PRETA COM 20 ANOS DE GARANTIA NO PERFIL!',
+    'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
+]
+
+export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
+  const [saveMessage, setSaveMessage] = useState('')
   const dialog = useRef(null)
   useEffect(() => {
     const node = dialog.current
@@ -59,6 +85,7 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
   const result = calculateQuote(items, data?.items, quote.commercial)
   const options = quote.fullPdf || {}
   const update = (key, value) => setQuote(old => ({ ...old, fullPdf: { ...old.fullPdf, [key]: value } }))
+  const selectedNotes = options.selectedNotes ?? quote.selectedNotes ?? []
   const colors = options.colors || {}
   let payload = null
   let message = ''
@@ -66,11 +93,11 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
   else {
     try {
       const metadata = Object.fromEntries(items.map(item => [item.id, { finishKey: colors[item.id] || item.finish_key }]))
-      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, company)
+      const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, companyId)
       payload = JSON.stringify({
-        company_id: company, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
+        company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
-        date: (quote.date || '').split('-').reverse().join('/'), notes: quote.notes,
+        date: (quote.date || '').split('-').reverse().join('/'), notes: [...noteOptions.filter(note => selectedNotes.includes(note)), options.customNotesEnabled && options.customNotes?.trim()].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({
           technical: entry.technical_input, label: request.context.item_labels[i].label, finish: entry.finish_key,
@@ -79,13 +106,23 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
       })
     } catch (err) { message = err.message }
   }
-  return <dialog ref={dialog} className="full-quote-dialog" aria-labelledby="quote-pdf-title" onCancel={close}>
+  return <dialog ref={dialog} className="full-quote-dialog" aria-labelledby="quote-pdf-title" onCancel={close}
+    >
     <div className="modal-head"><div><strong id="quote-pdf-title">Orçamento completo em PDF</strong>
-      <span>{quote.client} · {quote.number}</span></div><button autoFocus onClick={close} aria-label="Fechar">×</button></div>
+      <span>{quote.client} · {quote.number}</span></div><button className="secondary" onClick={backToItems}>← Voltar para itens</button><button autoFocus onClick={close} aria-label="Fechar">×</button></div>
     <div className="full-quote-body">
       <CommercialQuote items={items} data={data} quote={quote} setQuote={setQuote} money={money} modelLabel={modelLabel} />
       <div className="form-grid">{[['payment', 'Condições de pagamento'], ['delivery', 'Prazo de entrega'], ['validity', 'Validade']].map(([key, label]) =>
         <label key={key}>{label}<input maxLength={500} value={options[key] || ''} onChange={e => update(key, e.target.value)} /></label>)}</div>
+      <fieldset><legend>Observações do orçamento</legend>
+        {noteOptions.map(note => <label key={note} style={{display: 'flex', gap: '0.5rem', marginBlock: '0.5rem'}}>
+          <input type="checkbox" checked={selectedNotes.includes(note)} onChange={event =>
+            update('selectedNotes', event.target.checked ? [...selectedNotes, note] : selectedNotes.filter(value => value !== note))} />
+          {note}
+        </label>)}
+        <label><input type="checkbox" checked={!!options.customNotesEnabled} onChange={e => update('customNotesEnabled', e.target.checked)} /> Inserir observações personalizadas</label>
+        {options.customNotesEnabled && <label>Texto da observação<textarea rows={3} maxLength={4000} value={options.customNotes || ''} onChange={e => update('customNotes', e.target.value)} /></label>}
+      </fieldset>
       <div className="table-scroll"><table><thead><tr><th>Item</th><th>Medidas (mm)</th><th>Qtd.</th><th>Cor do croqui</th><th>Total</th></tr></thead>
         <tbody>{items.map((item, i) => <tr key={item.id}><td>{i + 1} · {item.family || 'CR'}</td><td>{item.width_mm} × {item.height_mm}</td><td>{item.quantity}</td>
           <td><select aria-label={'Cor do croqui do item ' + (i + 1)} value={selectedProfileColor(colors[item.id] || item.finish_key)}
@@ -93,7 +130,11 @@ export default function FullQuoteDialog({ quote, setQuote, items, data, apiUrl, 
           <td>{result ? money(result.rows[i].total) : '—'}</td></tr>)}</tbody></table></div>
       {result && <div className="summary-line"><span>Total com instalação</span><strong>{money(result.total)}</strong></div>}
       {message && <p role="status">{message}</p>}
-      <PdfActions key={payload || 'empty'} payload={payload} apiUrl={apiUrl} number={quote.number} />
+      <button className="primary" disabled={saving} onClick={async () => {
+        try { const result = await persistQuote(); setSaveMessage('Orçamento ' + result.number + ' salvo.') }
+        catch (error) { setSaveMessage(error.message) }
+      }}>Salvar orçamento</button><span role="status">{saveMessage}</span>
+      <PdfActions persistQuote={persistQuote} key={payload || 'empty'} payload={payload} apiUrl={apiUrl} number={quote.number} />
     </div>
   </dialog>
 }

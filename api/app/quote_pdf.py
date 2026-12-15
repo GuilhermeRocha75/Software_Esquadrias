@@ -64,7 +64,7 @@ def sketch(store, directory, company, key, finish, basename, inputs=None):
     return None
 
 
-def render_quote(payload, store=None, directory=None):
+def render_quote(payload, store=None, directory=None, cover_image=None):
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=A4, leftMargin=17*mm, rightMargin=17*mm,
                             topMargin=17*mm, bottomMargin=19*mm, title="Orçamento completo")
@@ -116,16 +116,28 @@ def render_quote(payload, store=None, directory=None):
     totals = [("Esquadrias", subtotal), ("Instalação", payload.installation), ("Total do orçamento", subtotal + payload.installation)]
     story.append(KeepTogether([table([[paragraph(k, 11, True), paragraph(money(v), 11, True)] for k, v in totals], [119, 55])]))
     for label, value in [("Condições de pagamento", payload.payment), ("Prazo de entrega", payload.delivery),
-                         ("Validade", payload.validity), ("Observações", payload.notes)]:
+                         ("Validade", payload.validity)]:
         if value:
             story.extend([Spacer(1, 6), paragraph(label, 10, True), paragraph(value)])
+    notes = list(dict.fromkeys(line.strip() for line in payload.notes.splitlines() if line.strip()))
+    if notes:
+        story.extend([Spacer(1, 6), paragraph("Observações", 10, True)])
+        story.extend(paragraph(note) for note in notes)
+    story.extend([Spacer(1, 12), paragraph("Orçamento elaborado com o software exclusivo da Meister.", 9)])
     def footer(canvas, document):
         canvas.setFont("Helvetica", 8)
         canvas.drawString(17*mm, 10*mm, "Croquis ilustrativos, sem escala.")
         canvas.drawRightString(193*mm, 10*mm, f"Página {document.page}")
     def cover(canvas, document):
         image = Path(__file__).parent / "assets" / "fenster-apresentacao.jpg"
-        canvas.drawImage(str(image), 18, A4[1] - 28 - 739, width=552, height=739)
+        source = str(image)
+        if cover_image:
+            from base64 import b64decode
+            from reportlab.lib.utils import ImageReader
+            source = ImageReader(BytesIO(b64decode(cover_image)))
+        canvas.drawImage(source, 18, A4[1] - 28 - 739, width=552, height=739, preserveAspectRatio=True)
 
-    doc.build(story, onFirstPage=cover, onLaterPages=footer)
+    if cover_image == "":
+        story = story[1:]
+    doc.build(story, onFirstPage=footer if cover_image == "" else cover, onLaterPages=footer)
     return stream.getvalue(), missing

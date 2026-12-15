@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test'
+import { test, expect } from './authenticated.js'
 import fs from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -15,10 +15,13 @@ const registered = ['OP-GOLDEN-01', 'OP-GOLDEN-08', 'OP-GOLDEN-03'].map((id) => 
 registered.push({ id: 'ui-FX', family: 'FX', width_mm: 1200, height_mm: 1000, quantity: 2,
   vertical_transoms: 0, horizontal_transoms: 0, glass_description: '04mm FLOAT INCOLOR',
   internal_finish: 'GUARNIÇÃO DE 70MM', external_finish: 'BARRA CHATA DE 30MM' })
-const quote = { client: 'CLIENTE TESTE C', clientCode: 'CLI-C', project: 'OBRA TESTE C', workCode: 'OBR-C',
+const quote = { customerId:'fixture-customer', quotationId:'fixture-quote', client: 'CLIENTE TESTE C', clientCode: 'CLI-C', project: 'OBRA TESTE C', workCode: 'OBR-C',
   number: 'CONF-FASE-C', phone: '', city: '', date: '2026-11-05', notes: '' }
 const panel = (page) => page.locator('.op-card')
-const openPanel = (page) => page.getByRole('button', { name: 'Ordem de Produção de Conferência', exact: true }).click()
+const openPanel = async (page) => {
+  if (await page.getByRole('button', { name: '← Voltar ao início', exact: true }).isVisible()) await page.getByRole('button', { name: '← Voltar ao início', exact: true }).click()
+  await page.getByRole('button', { name: /^Ordem de produção/ }).click()
+}
 const closePanel = (page) => page.getByRole('button', { name: 'Fechar ordem de produção', exact: true }).click()
 
 const generateButton = (page) => panel(page).getByRole('button', { name: 'Gerar OP de Conferência', exact: true })
@@ -33,13 +36,13 @@ async function openOrder(page, items = registered, { finish = 'BRANCO' } = {}) {
   await page.addInitScript(({ items, quote, finish }) => {
     if (sessionStorage.getItem('op-test-seeded')) return
     sessionStorage.setItem('op-test-seeded', 'true')
-    localStorage.setItem('software-esquadrias-items', JSON.stringify(items))
-    localStorage.setItem('software-esquadrias-quote', JSON.stringify(quote))
+    localStorage.setItem('software-esquadrias-items:00000000-0000-0000-0000-000000000001', JSON.stringify(items))
+    localStorage.setItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001', JSON.stringify(quote))
     localStorage.setItem('software-esquadrias-op-items:00000000-0000-0000-0000-000000000001',
       JSON.stringify(Object.fromEntries(items.map((item, index) => [item.id, { label: `C-${index + 1}`, finishKey: finish }]))))
   }, { items, quote, finish })
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('API online')
+  await expect(page.getByRole('status')).toHaveText('Conectado')
   await expect(panel(page)).not.toBeVisible()
   await openPanel(page)
 }
@@ -132,6 +135,7 @@ test('editar dimensão e quantidade invalida PDF e solicita dados novos sem mult
   await openOrder(page, [registered[3]])
   const first = await generate(page)
   await closePanel(page)
+  await page.getByRole('button', { name: /^Itens do orçamento/ }).click()
   await page.locator('.items-card').getByTitle('Editar', { exact: true }).click()
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   await page.locator('form').getByLabel('Largura (mm)', { exact: true }).fill('1537')
@@ -151,8 +155,9 @@ test('cabeçalho, identificação e cor invalidam PDF e aproveitam os campos exi
   await openOrder(page, [registered[3]])
   await generate(page)
   await closePanel(page)
+  await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
   await page.getByLabel('Cliente *', { exact: true }).fill('CLIENTE ATUALIZADO')
-  await page.getByLabel('Código do cliente', { exact: true }).fill('CLI-NOVO')
+  await expect(page.getByLabel('Código do cliente', { exact: true })).not.toBeEditable()
   await page.getByLabel('Código da obra', { exact: true }).fill('OBR-NOVA')
   await page.getByLabel('Obra', { exact: true }).fill('OBRA ATUALIZADA')
   await openPanel(page)
@@ -160,14 +165,15 @@ test('cabeçalho, identificação e cor invalidam PDF e aproveitam os campos exi
   await panel(page).getByRole('group', { name: 'Cor do croqui do item 01' }).getByRole('button', { name: 'Preto' }).click()
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   const result = await generate(page)
-  for (const value of ['CLIENTE ATUALIZADO', 'CLI-NOVO', 'OBR-NOVA', 'OBRA ATUALIZADA', 'SALA-FIXO']) expect(result.decoded.text).toContain(value)
+  for (const value of ['CLIENTE ATUALIZADO', 'CLI-C', 'OBR-NOVA', 'OBRA ATUALIZADA', 'SALA-FIXO']) expect(result.decoded.text).toContain(value)
   expect(result.response.request().postDataJSON().layout_request.production_order.items[0].finish_key).toBe('PRETO')
   await expect(panel(page).getByRole('group', { name: 'Cor do croqui do item 01' }).getByRole('button', { name: 'Preto' })).toHaveAttribute('aria-pressed', 'true')
-  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('software-esquadrias-quote')))
-  expect(saved.clientCode).toBe('CLI-NOVO')
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001')))
+  expect(saved.clientCode).toBe('CLI-C')
   expect(saved.workCode).toBe('OBR-NOVA')
   await page.reload()
-  await expect(page.getByLabel('Código do cliente', { exact: true })).toHaveValue('CLI-NOVO')
+  await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
+  await expect(page.getByLabel('Código do cliente', { exact: true })).toHaveValue('CLI-C')
   await openPanel(page)
   await expect(panel(page).getByLabel('Identificação do item 01', { exact: true })).toHaveValue('SALA-FIXO')
   await expect(panel(page).getByRole('link')).toHaveCount(0) // PDF bytes/URLs are not persisted.
@@ -178,16 +184,16 @@ test('dados técnicos incompletos ou rejeitados pela Engine não geram PDF', asy
   let pdfCalls = 0
   page.on('request', (request) => { if (request.url().endsWith('/production-orders/pdf')) pdfCalls++ })
   await generateButton(page).click()
-  await expect(panel(page).getByRole('alert')).toContainText('medidas positivas')
+  await expect(panel(page).getByRole('alert')).toContainText('recalcule')
   await closePanel(page)
+  await page.getByRole('button', { name: /^Itens do orçamento/ }).click()
   await page.locator('.items-card').getByTitle('Editar', { exact: true }).click()
   await page.locator('form').getByLabel('Largura (mm)', { exact: true }).fill('150')
   await page.locator('form').getByLabel('Travessas verticais', { exact: true }).fill('2')
   await page.locator('form button[type=submit]').click()
   await openPanel(page)
   await generateButton(page).click()
-  await expect(panel(page).getByRole('alert')).toContainText('HTTP 422')
-  await expect(panel(page).getByRole('alert')).toContainText('Geometria FX inválida')
+  await expect(panel(page).getByRole('alert')).toContainText('recalcule')
   expect(pdfCalls).toBe(0)
 })
 
@@ -202,9 +208,9 @@ test('API indisponível informa erro e não disponibiliza links antigos', async 
 
 test('saúde offline desabilita geração e explica como retomar', async ({ page }) => {
   await page.route('**/health', (route) => route.abort('connectionrefused'))
-  await page.addInitScript(() => localStorage.setItem('software-esquadrias-items', '[]'))
+  await page.addInitScript(() => localStorage.setItem('software-esquadrias-items:00000000-0000-0000-0000-000000000001', '[]'))
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('API offline')
+  await expect(page.getByRole('status')).toHaveText('Sem conexão')
   await openPanel(page)
   await expect(generateButton(page)).toBeDisabled()
   await expect(panel(page).getByRole('alert')).toContainText('Ligue o servidor')
@@ -216,16 +222,18 @@ test('resposta atrasada não restaura PDF antigo depois de alteração do pedido
   const gate = new Promise((resolve) => { release = resolve })
   const received = new Promise((resolve) => { captured = resolve })
   const completed = new Promise((resolve) => { delivered = resolve })
-  await page.route('**/api/v1/production-orders/pdf', async (route) => {
+  const delayPdf = async (route) => {
     const response = await route.fetch()
     captured()
     await gate
     await route.fulfill({ response }).catch(() => {}) // Request can be aborted by the edit.
     delivered()
-  })
+  }
+  await page.route('**/api/v1/production-orders/pdf', delayPdf)
   await generateButton(page).click()
   await received
   await closePanel(page)
+  await page.getByRole('button', { name: /^Cadastro de Cliente/ }).click()
   await page.getByLabel('Obra', { exact: true }).fill('OBRA MAIS NOVA')
   await openPanel(page)
   release()
@@ -234,7 +242,7 @@ test('resposta atrasada não restaura PDF antigo depois de alteração do pedido
   await expect(generateButton(page)).toBeEnabled()
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   await expect(panel(page).getByText('O pedido ou a seleção mudou.', { exact: false })).toBeVisible()
-  await page.unroute('**/api/v1/production-orders/pdf')
+  await page.unroute('**/api/v1/production-orders/pdf', delayPdf)
   const result = await generate(page)
   expect(result.decoded.text).toContain('OBRA MAIS NOVA')
 })
@@ -281,12 +289,12 @@ test('OP em celular mantém seleção, botão e download acessíveis', async ({ 
 // Empty OP color metadata must not cause missing technical data from a blank finish.
 test('cor branca ja vem selecionada e pode ser alternada pelo seletor dividido', async ({ page }) => {
   await page.addInitScript(({ items, quote }) => {
-    localStorage.setItem('software-esquadrias-items', JSON.stringify(items))
-    localStorage.setItem('software-esquadrias-quote', JSON.stringify(quote))
+    localStorage.setItem('software-esquadrias-items:00000000-0000-0000-0000-000000000001', JSON.stringify(items))
+    localStorage.setItem('software-esquadrias-quote:00000000-0000-0000-0000-000000000001', JSON.stringify(quote))
     localStorage.removeItem('software-esquadrias-op-items:00000000-0000-0000-0000-000000000001')
   }, { items: [registered[3]], quote })
   await page.goto('/')
-  await expect(page.getByRole('status')).toHaveText('API online')
+  await expect(page.getByRole('status')).toHaveText('Conectado')
   await expect(panel(page)).not.toBeVisible()
   await openPanel(page)
   const group = panel(page).getByRole('group', { name: 'Cor do croqui do item 01' })
@@ -301,15 +309,16 @@ test('cor branca ja vem selecionada e pode ser alternada pelo seletor dividido',
 })
 
 
-test('botão abaixo do orçamento abre OP separada e preserva seleção ao reabrir', async ({ page }) => {
+test('acesso na home abre OP separada e preserva seleção ao reabrir', async ({ page }) => {
   await openOrder(page)
   await panel(page).getByLabel('Incluir item 02', { exact: false }).uncheck()
   await panel(page).getByLabel('Identificação do item 01', { exact: true }).fill('SALA')
   await closePanel(page)
   await expect(panel(page)).not.toBeVisible()
-  const quoteButton = page.getByRole('button', { name: 'Visualizar Orçamento Completo', exact: true })
-  const opButton = page.getByRole('button', { name: 'Ordem de Produção de Conferência', exact: true })
-  expect((await opButton.boundingBox()).y).toBeGreaterThan((await quoteButton.boundingBox()).y)
+  const quoteButton = page.getByRole('button', { name: /^Orçamentos/ })
+  const opButton = page.getByRole('button', { name: /^Ordem de produção/ })
+  await expect(opButton).toBeVisible()
+  await expect(quoteButton).toBeVisible()
   await quoteButton.click()
   await expect(page.getByRole('dialog', { name: 'Orçamento completo em PDF', exact: true })).toBeVisible()
   await expect(panel(page)).not.toBeVisible()

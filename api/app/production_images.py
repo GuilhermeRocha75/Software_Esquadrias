@@ -190,7 +190,10 @@ class ProductionImageStore:
             raise ValueError("Imagem fora do armazenamento privado.")
         if path.stat().st_size > 20_000_000:
             raise ValueError("Imagem acima do limite.")
-        data = path.read_bytes()
+        return self.verify_bytes(entry, path.read_bytes())
+
+    @staticmethod
+    def verify_bytes(entry, data):
         if hashlib.sha256(data).hexdigest() != entry.sha256:
             raise ValueError("Hash da imagem diverge do manifest.")
         if image_metadata(data) != (entry.media_type, entry.width_px, entry.height_px):
@@ -242,6 +245,16 @@ class ProductionImageStore:
         except (ValueError, OSError):
             return LayoutImage(selector=selector, status="INVALID_ASSET")
         return LayoutImage(selector=selector, status="VERIFIED", **entry.model_dump(exclude={"selector", "source_basename"}))
+
+
+class MeisterQuoteImages(ProductionImageStore):
+    def __init__(self, archive, company_id):
+        self.archive = archive
+        manifest = ProductionImageManifest.model_validate_json(archive.read("images/manifest.json"))
+        self.manifest = manifest.model_copy(update={"company_id": company_id})
+
+    def read_verified(self, entry):
+        return self.verify_bytes(entry, self.archive.read("images/" + entry.relative_path))
 
 
 def import_legacy_images(

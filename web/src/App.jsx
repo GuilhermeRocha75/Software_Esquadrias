@@ -1,6 +1,14 @@
+import { calculateQuote } from './commercialQuote.js'
+import Settings from './Settings'
+import ClientHistory from './ClientHistory'
+import { accountRequest } from './accountApi'
+import CustomerDirectory from './CustomerDirectory'
+import ProfileColorField from './ProfileColorField'
+import { groups, MaterialOrders } from './MaterialOrders'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { sidebarModelAction } from './sidebarActions.js'
+import HomeNavigation from './HomeNavigation.jsx'
+import './home.css'
 import FixoModal, { fallbackFixoOptions } from './FixoModal.jsx'
 import { apiBaseUrl, monitorApiHealth } from './apiHealth.js'
 import FullQuoteDialog from './FullQuoteDialog.jsx'
@@ -8,14 +16,27 @@ import ProductionOrderDialog from './ProductionOrderDialog.jsx'
 
 const API_URL = apiBaseUrl(import.meta.env.VITE_API_URL)
 
+const crApplicationDefaults = {
+  JANELA: {
+    leaf_system: 'PRIME_WINDOW_42x66',
+    roller_description: 'ROLDANA 30KG',
+    glass_description: '04mm FLOAT INCOLOR',
+  },
+  PORTA: {
+    leaf_system: 'PRIME_DOOR_42x88',
+    roller_description: 'ROLDANA 80KG',
+    glass_description: '06mm TEMPERADO INCOLOR',
+  },
+}
+
 const baseDefaults = {
   family: 'CR',
   quantity: 1,
   leaf_count: 2,
   application: 'JANELA',
   closure_mode: 'MAÇANETA COM CREMONA + FECHO OCULTO',
-  cremona_base: 'CREMONA 1 PONTO',
-  roller_description: 'ROLDANA 30KG',
+  cremona_base: 'CREMONA 2 PONTOS COMP. 600MM',
+  roller_description: crApplicationDefaults.JANELA.roller_description,
   internal_finish: 'GUARNIÇÃO DE 70MM',
   external_finish: 'BARRA CHATA DE 30MM',
   screen_enabled: false,
@@ -94,6 +115,7 @@ const fallbackOptions = {
   leaf_counts: [2, 3, 4, 6],
   glasses: [
     { description: '04mm FLOAT INCOLOR' },
+    { description: '06mm TEMPERADO INCOLOR' },
     { description: '05mm FLOAT FUMÊ' },
   ],
   closures: [
@@ -101,7 +123,7 @@ const fallbackOptions = {
     'MAÇANETA COM CREMONA + MAÇANETA OCULTA COM CREMONA',
     'MAÇANETA COM CREMONA',
   ],
-  cremonas: ['CREMONA 1 PONTO'],
+  cremonas: [baseDefaults.cremona_base],
   rollers: ['ROLDANA 30KG', 'ROLDANA 50KG', 'ROLDANA 80KG', 'ROLDANA 120KG', 'ROLDANA 150KG'],
   finishes: ['SEM ACABAMENTO', 'GUARNIÇÃO DE 70MM', 'BARRA CHATA DE 30MM'],
   screen: { supported: true },
@@ -185,42 +207,6 @@ const fallbackGrOptions = {
   },
 }
 
-const initialItems = [
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 3500,
-    height_mm: 2000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 2000,
-    height_mm: 2000,
-    leaf_system: 'DESIGN_DOOR_60x111',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 1500,
-    height_mm: 3000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '05mm FLOAT FUMÊ',
-    closure_mode: 'MAÇANETA COM CREMONA',
-    roller_description: 'ROLDANA 50KG',
-  },
-  {
-    ...baseDefaults,
-    id: crypto.randomUUID(),
-    width_mm: 2000,
-    height_mm: 2000,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '04mm FLOAT INCOLOR',
-  },
-]
 
 const tabs = ['Custo por Grupo', 'BOM / Consumo', 'Compra de Barras', 'Plano de Corte', 'Alertas']
 
@@ -241,67 +227,42 @@ const modelLabel = (item) => item.family === 'FX' ? 'Painel Fixo' : ({
   'FOLHA DE JANELA ABERTURA EXTERNA 60X78MM - DESIGN': 'Giro GR janela 60x78',
 }[item.leaf_system] || item.leaf_system)
 
-function Sidebar({ openFullQuote, onAddCR, onAddMaximAr, onAddGr, onAddFixo }) {
-  const groups = [
-    ['PRINCIPAL', ['Dashboard', 'Novo Cliente / Orçamento', 'Buscar Cliente / Orçamento', 'Visualizar Orçamentos', 'Visualizar Orçamento Resumido']],
-    ['MODELOS E ITENS', ['Inserir Modelo Correr', 'Inserir Modelo Maxim-Ar', 'Inserir Modelo Giro', 'Inserir Modelo Fixo', 'Inserir Modelo Pivotante', 'Inserir Grade', 'Inserir Item Manualmente', 'Substituir Valor Manualmente', 'Definir Margem']],
-    ['CADASTROS E CONFIGURAÇÕES', ['Materiais', 'Clientes', 'Configurações']],
-  ]
-
-  return (
-    <aside className="sidebar">
-      <div className="brand"><div className="brand-mark">▦</div><div><strong>Software</strong> Esquadrias</div></div>
-      {groups.map(([title, items]) => (
-        <div className="nav-group" key={title}>
-          <div className="nav-title">{title}</div>
-          {items.map((item, index) => (
-            <button key={item} onClick={['Visualizar Orçamentos', 'Visualizar Orçamento Resumido', 'Definir Margem', 'Substituir Valor Manualmente'].includes(item) ? openFullQuote : sidebarModelAction(item, { onAddCR, onAddMaximAr, onAddGr, onAddFixo })} className={`nav-item ${item === 'Novo Cliente / Orçamento' ? 'active' : ''}`}>
-              <span>{['◫','＋','⌕','▤','▥'][index % 5]}</span>{item}
-            </button>
-          ))}
-        </div>
-      ))}
-      <button className="collapse">« Recolher menu</button>
-    </aside>
-  )
+function maskField(value, key) {
+  const digits = value.replace(/\D/g, '')
+  const pattern = key === 'phone' ? (digits.length <= 9 ? '(##) ###-####' : digits.length === 10 ? '(##) ####-####' : '(##) #####-####') : (digits.length <= 11 ? '###.###.###-##' : '##.###.###/####-##')
+  let result = '', index = 0
+  for (const char of pattern) {
+    if (index === digits.length) break
+    result += char === '#' ? digits[index++] : char
+  }
+  return result
 }
 
-function Header({ apiOnline }) {
-  return (
-    <header className="topbar">
-      <select className="company-select"><option>Empresa Demo</option></select>
-      <div className="global-search">⌕ <input placeholder="Buscar clientes, orçamentos, modelos, itens..." /><kbd>Ctrl + K</kbd></div>
-      <div className="header-actions">
-        <span className={`api-dot ${apiOnline === null ? 'checking' : apiOnline ? 'online' : 'offline'}`}></span>
-        <span className="api-label" role="status">API {apiOnline === null ? 'verificando…' : apiOnline ? 'online' : 'offline'}</span>
-        <div className="avatar">AD</div>
-        <div><strong>Administrador</strong><small>admin@demo.com</small></div>
-      </div>
-    </header>
-  )
-}
-
-function ClientCard({ quote, setQuote }) {
-  const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: event.target.value }))
+function ClientCard({ quote, setQuote, nextCode }) {
+  const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: ['phone','documentNumber'].includes(key) ? maskField(event.target.value,key) : event.target.value }))
   return (
     <section className="card client-card">
       <div className="section-title">♙ Dados do Cliente e Orçamento</div>
       <div className="form-grid">
-        <label>Código do cliente<input maxLength="100" value={quote.clientCode || ''} onChange={set('clientCode')} /></label>
         <label>Cliente *<input maxLength="200" value={quote.client} onChange={set('client')} /></label>
-        <label>Telefone<input value={quote.phone} onChange={set('phone')} /></label>
+        <label>CPF / CNPJ<input inputMode="numeric" placeholder="000.000.000-00" maxLength="18" value={quote.documentNumber || ''} onChange={set('documentNumber')} /></label>
+        <label>Telefone<input type="tel" placeholder="(00) 999-9999" value={quote.phone} onChange={set('phone')} /></label>
         <label>Cidade<input value={quote.city} onChange={set('city')} /></label>
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
-        <label>Nº do orçamento *<input value={quote.number} onChange={set('number')} /></label>
-        <label>Código da obra<input maxLength="100" value={quote.workCode || ''} onChange={set('workCode')} /></label>
         <label>Obra<input maxLength="200" value={quote.project} onChange={set('project')} /></label>
-        <label className="span-4">Observações<textarea value={quote.notes} onChange={set('notes')} /></label>
+        <label>Código do cliente<input disabled placeholder="Automático ao salvar o cliente" value={quote.customerId ? quote.clientCode : nextCode} /></label>
+        <label>Nº do orçamento *<input disabled value={quote.number} placeholder="Automático ao salvar o orçamento" /></label>
+        <label>Código da obra<input disabled placeholder="Automático ao salvar a obra" value={quote.workCode || ''} /></label>
       </div>
     </section>
   )
 }
 
-function ItemsTable({ items, onRemove, onAddCR, onAddMaximAr, onAddGr, onAddFixo, onEdit, calculated }) {
+function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, onAddGr, onAddFixo, onEdit, calculated }) {
+  const costDialog = useRef(null)
+  const [costId, setCostId] = useState(null)
+  const costIndex = items.findIndex(item => item.id === costId)
+  const quantity = items[costIndex]?.quantity
   return (
     <section className="card items-card">
       <div className="section-head">
@@ -325,40 +286,44 @@ function ItemsTable({ items, onRemove, onAddCR, onAddMaximAr, onAddGr, onAddFixo
                 <td>{item.screen_enabled ? 'Sim' : 'Não'}</td>
                 <td>{item.shutter?.mode && item.shutter.mode !== 'SEM PERSIANA' ? item.shutter.mode : (item.shutter_enabled ? 'Legado' : 'Não')}</td>
                 <td><span className={calculated ? "status" : "status-pending"}>{calculated ? "● Calculado" : "Não calculado"}</span></td>
-                <td><button className="icon-btn" title="Editar" onClick={() => onEdit(item)}>✎</button><button className="icon-btn danger" title="Excluir" onClick={() => onRemove(item.id)}>⌫</button></td>
+                <td>
+                  <button className="icon-btn" title="Editar" onClick={() => onEdit(item)}>✎</button>
+                  <button className="icon-btn" title="Ver custos" aria-label={`Ver custos do item ${index + 1}`} disabled={!results?.[index]} onClick={() => {
+                    setCostId(item.id)
+                    costDialog.current.showModal()
+                  }}>$</button>
+                  <button className="icon-btn" title="Copiar item" aria-label="Copiar item" onClick={() => onCopy(item)}>⧉</button>
+                  <button className="icon-btn danger" title="Excluir" onClick={() => onRemove(item.id)}>⌫</button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
+      <dialog ref={costDialog} aria-labelledby="item-cost-title" style={{width: 'min(32rem, 90vw)', border: 0, borderRadius: '12px'}}>
+        <h2 id="item-cost-title">Custos do item {costIndex + 1}</h2>
+        <table><thead><tr><th>Grupo</th><th>Uma unidade</th><th>Total ({quantity} un.)</th></tr></thead>
+          <tbody>{Object.entries(results?.[costIndex]?.cost_by_group || {}).map(([group, value]) =>
+            <tr key={group}><th>{group}</th><td>{money(value)}</td><td>{money(value * quantity)}</td></tr>)}</tbody></table>
+        <button className="secondary" onClick={() => costDialog.current.close()}>Fechar</button>
+      </dialog>
       <div className="table-footer">Exibindo {items.length} de {items.length} itens</div>
     </section>
   )
 }
 
-function Summary({ data, openFullQuote, openProductionOrder }) {
+function Summary({ data }) {
   const plan = data?.purchase_plan
-  return (
-    <aside className="summary-column">
-      <div className="kpi-grid">
-        <Kpi label="Itens" value={data?.items?.length || 0} tone="blue" />
-        <Kpi label="Alertas" value={(plan?.warnings?.length || 0) + (data?.items || []).flatMap((i) => i.warnings || []).length} tone="amber" />
-        <Kpi label="Aproveitamento" value={`${number(globalUtilization(plan), 2)}%`} tone="green" />
-        <Kpi label="Barras" value={totalBars(plan)} tone="purple" />
-      </div>
-      <section className="card summary-card">
-        <div className="section-title">▤ Resumo do Orçamento</div>
-        <SummaryLine label="Custo técnico" value={money(plan?.technical_total)} />
-        <SummaryLine label="Compra de barras" value={money(plan?.bar_stock_purchase_cost)} />
-        <SummaryLine label="Materiais não lineares" value={money(plan?.exact_nonbar_cost)} />
-        <div className="summary-divider" />
-        <SummaryLine label="Compra estimada" value={money(plan?.procurement_total_estimate)} strong />
-      </section>
-      <button className="primary" onClick={openFullQuote}>Visualizar Orçamento Completo</button>
-      <button className="secondary" onClick={openProductionOrder}>Ordem de Produção de Conferência</button>
-      {plan?.warnings?.map((warning, index) => <div className="warning-card" key={`${warning.code}-${index}`}><strong>⚠ {warning.code}</strong><span>{warning.message}</span></div>)}
-    </aside>
-  )
+  const amount = (value) => data ? money(value) : '—'
+  return <section className="home-summary" aria-labelledby="summary-title">
+    <h2 id="summary-title">Resumo do Orçamento</h2>
+    <div className="home-summary-values">
+      <SummaryLine label="Custo técnico" value={amount(plan?.technical_total)} />
+      <SummaryLine label="Compra de barras" value={amount(plan?.bar_stock_purchase_cost)} />
+      <SummaryLine label="Materiais não lineares" value={amount(plan?.exact_nonbar_cost)} />
+      <SummaryLine label="Compra estimada" value={amount(plan?.procurement_total_estimate)} strong />
+    </div>
+  </section>
 }
 
 function Kpi({ label, value, tone }) {
@@ -482,13 +447,18 @@ function MaximArModal({ onClose, onSave, options, item }) {
     onSave({ ...form, family: 'MAXIM_AR', id: item?.id || crypto.randomUUID() })
   }
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Maxim-Ar' : 'Inserir Modelo Maxim-Ar'}</strong><span>Fase 3B conectada à MX_ENGINE_0.3.0</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
@@ -624,20 +594,25 @@ function GrModal({ onClose, onSave, options, item }) {
     })
   }
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Giro GR' : 'Inserir Modelo Giro GR'}</strong><span>Fase 25 final · GR_ENGINE_0.25.0</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Folhas<select value={form.leaf_count} onChange={set('leaf_count')}>{options.leaf_counts.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
-            <label className="span-2">Tipo físico da folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
+            <label className="span-2">Tipo físico da folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{form.application === 'JANELA' && row.value.includes('60X104') ? row.label.replace(/porta/i, 'Janela') : row.label}</option>)}</select></label>
             <label>Aplicação comercial<select value={form.application} onChange={set('application')}>{options.applications.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Preenchimento<select value={form.panel_mode} onChange={set('panel_mode')}>{options.panel_modes.map((value) => <option key={value}>{value}</option>)}</select></label>
             {form.panel_mode === 'SUPERIOR VIDRO/INFERIOR PAINEL' && <label>Divisão desde a base (mm)<input type="number" min="1" value={form.mixed_split_from_bottom_mm || ''} onChange={set('mixed_split_from_bottom_mm')} /></label>}
@@ -679,8 +654,7 @@ function AddItemModal({ onClose, onSave, options, item }) {
     ...baseDefaults,
     width_mm: 1200,
     height_mm: 1200,
-    leaf_system: 'PRIME_WINDOW_42x66',
-    glass_description: '04mm FLOAT INCOLOR',
+    ...crApplicationDefaults[item?.application ?? baseDefaults.application],
     ...(item || {}),
     // Itens salvos pela API <= 0.4 podem ter apenas o booleano. Mantemos
     // ``null`` nesse caso para não inventar um modo de acionamento.
@@ -688,6 +662,11 @@ function AddItemModal({ onClose, onSave, options, item }) {
     leaf_grid: item?.leaf_grid || baseDefaults.leaf_grid,
   }))
   const [validation, setValidation] = useState('')
+
+  const setApplication = (event) => {
+    const application = event.target.value
+    setForm((previous) => ({ ...previous, application, ...crApplicationDefaults[application] }))
+  }
 
   const set = (key) => (event) => {
     const target = event.target
@@ -741,13 +720,18 @@ function AddItemModal({ onClose, onSave, options, item }) {
   const shutterActive = form.shutter?.mode && form.shutter.mode !== 'SEM PERSIANA'
 
   return (
-    <div className="modal-backdrop" onMouseDown={onClose}>
+    <div className="modal-backdrop">
       <form className="modal modal-large" onSubmit={submit} onMouseDown={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div><strong>{item ? 'Editar Modelo Correr' : 'Inserir Modelo Correr'}</strong><span>Configuração técnica CR conectada à Engine</span></div>
           <button type="button" onClick={onClose}>×</button>
         </div>
-        <div className="modal-scroll">
+        <div className="modal-scroll" onFocus={event => {
+          if (event.target.type === 'number') event.target.select()
+        }} onInput={event => {
+          if (event.target.type === 'number') event.target.value = event.target.value.replace(/^0+(?=\d)/, '')
+        }}>
+          <ProfileColorField form={form} setForm={setForm} />
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
 
           <FieldSection title="Medidas e sistema">
@@ -755,7 +739,7 @@ function AddItemModal({ onClose, onSave, options, item }) {
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Tipo de folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
-            <label>Aplicação<select value={form.application} onChange={set('application')}>{options.applications.map((value) => <option key={value}>{value}</option>)}</select></label>
+            <label>Aplicação<select value={form.application} onChange={setApplication}>{options.applications.map((value) => <option key={value}>{value}</option>)}</select></label>
             <label>Nº de folhas<select value={form.leaf_count} onChange={set('leaf_count')}>{options.leaf_counts.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
           </FieldSection>
 
@@ -782,7 +766,7 @@ function AddItemModal({ onClose, onSave, options, item }) {
 
           <FieldSection title="Fechamento e ferragens">
             <label className="span-2">Fechamento<select value={form.closure_mode} onChange={set('closure_mode')}>{options.closures.map((value) => <option key={value}>{value}</option>)}</select></label>
-            <label>Cremona<select value={form.cremona_base} onChange={set('cremona_base')}>{options.cremonas.map((value) => <option key={value}>{value}</option>)}</select></label>
+            <label>Cremona<select value={form.cremona_base} onChange={set('cremona_base')}>{options.cremonas.map((value) => <option key={value} value={value}>{value === baseDefaults.cremona_base ? 'CREMONA 2 PONTOS 600mm' : value}</option>)}</select></label>
             <label>Roldanas<select value={form.roller_description} onChange={set('roller_description')}>{options.rollers.map((value) => <option key={value}>{value}</option>)}</select></label>
           </FieldSection>
 
@@ -797,19 +781,34 @@ function AddItemModal({ onClose, onSave, options, item }) {
   )
 }
 
-export default function App() {
+export default function App({ member, logout }) {
   const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem('software-esquadrias-items')
-    return saved ? JSON.parse(saved) : initialItems
+    const saved = localStorage.getItem(`software-esquadrias-items:${member.company_id}`) ?? (member.username === 'adm1' && member.company === 'Fenster' ? localStorage.getItem('software-esquadrias-items') : null)
+    return saved ? JSON.parse(saved) : []
   })
   const [quote, setQuote] = useState(() => {
-    const saved = localStorage.getItem('software-esquadrias-quote')
-    return saved ? JSON.parse(saved) : {
-      client: 'João da Silva Construções Ltda.', phone: '(51) 99999-0000', city: 'Gravataí - RS', date: new Date().toISOString().slice(0, 10),
-      number: '000001/2026', project: 'Obra piloto — Dell Amanda', notes: 'Pedido de validação da Engine CR e plano de compra.',
+    const saved = localStorage.getItem(`software-esquadrias-quote:${member.company_id}`) ?? (member.username === 'adm1' && member.company === 'Fenster' ? localStorage.getItem('software-esquadrias-quote') : null)
+    const draft = saved ? JSON.parse(saved) : {}
+    const demoFields = {
+      client: 'João da Silva Construções Ltda.', phone: '(51) 99999-0000',
+      project: 'Obra piloto — Dell Amanda', notes: 'Pedido de validação da Engine CR e plano de compra.',
     }
+    if (Object.entries(demoFields).some(([key, value]) => draft[key] === value)) {
+      for (const [key, value] of Object.entries({ ...demoFields, city: 'Gravataí - RS', number: '000001/2026' })) {
+        if (draft[key] === value) draft[key] = ''
+      }
+    }
+    return { draftKey: crypto.randomUUID(), client: '', phone: '', project: '', city: '', number: '', date: new Date().toLocaleDateString('sv-SE'), ...draft }
   })
-  const [activeTab, setActiveTab] = useState('Custo por Grupo')
+  const [nextCode,setNextCode] = useState('')
+  useEffect(() => {
+    let active = true
+    accountRequest('/customer-next-code').then(row => { if (active) setNextCode(row.code) }).catch(e => { if (active) setError(e.message) })
+    return () => { active = false }
+  }, [quote.customerId, member.id])
+  const [section, setSection] = useState('home')
+  const sectionHeading = useRef(null)
+  useEffect(() => { if (section !== 'home') sectionHeading.current?.focus() }, [section])
   const [data, setData] = useState(null)
   const calculationVersion = useRef(0)
   const [loading, setLoading] = useState(false)
@@ -825,8 +824,8 @@ export default function App() {
   const [grOptions, setGrOptions] = useState(fallbackGrOptions)
   const [fixoOptions, setFixoOptions] = useState(fallbackFixoOptions)
 
-  useEffect(() => { localStorage.setItem('software-esquadrias-items', JSON.stringify(items)) }, [items])
-  useEffect(() => { localStorage.setItem('software-esquadrias-quote', JSON.stringify(quote)) }, [quote])
+  useEffect(() => { localStorage.setItem(`software-esquadrias-items:${member.company_id}`, JSON.stringify(items)) }, [items])
+  useEffect(() => { localStorage.setItem(`software-esquadrias-quote:${member.company_id}`, JSON.stringify(quote)) }, [quote])
 
   const loadOptions = async () => {
     try {
@@ -854,15 +853,8 @@ export default function App() {
     if (!nextItems.length) { setData(null); setError(''); setLoading(false); return }
     setLoading(true); setError(''); setData(null)
     try {
-      const payload = { items: nextItems.map(({ id, ...item }) => ({ ...item, family: item.family || 'CR' })) }
-      const response = await fetch(`${API_URL}/api/v1/purchase-plans/calculate-all`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-      })
-      if (!response.ok) {
-        const body = await response.json().catch(() => null)
-        throw new Error(body?.detail || `API respondeu ${response.status}`)
-      }
-      const result = await response.json()
+      const payload = { items: nextItems.map(({ id, profileColor, finish_key, ...item }) => ({ ...item, family: item.family || 'CR' })) }
+      const result = await accountRequest('/company/calculate-all','POST',payload)
       if (version === calculationVersion.current) setData(result)
     } catch (err) {
       if (version === calculationVersion.current) {
@@ -895,36 +887,127 @@ export default function App() {
     setItems(next); setModalOpen(false); setEditingItem(null); calculate(next)
   }
 
+  const copyItem = (item) => {
+    saveItem({ ...item, id: crypto.randomUUID() })
+  }
+
   const openNewCR = () => { setEditingItem(null); setModalFamily('CR'); setModalOpen(true) }
   const openNewMaximAr = () => { setEditingItem(null); setModalFamily('MAXIM_AR'); setModalOpen(true) }
   const openNewFixo = () => { setEditingItem(null); setModalFamily('FX'); setModalOpen(true) }
   const openNewGr = () => { setEditingItem(null); setModalFamily('GR'); setModalOpen(true) }
   const openEdit = (item) => { setEditingItem(item); setModalFamily(item.family || 'CR'); setModalOpen(true) }
 
-  const resetBaseline = () => {
-    setItems(initialItems); calculate(initialItems)
+  const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState('')
+  const savingRef = useRef(false)
+  async function persistQuote() {
+    if (savingRef.current) throw new Error('Salvamento em andamento.')
+    if (!quote.customerId) throw new Error('Salve ou selecione o cliente na carteira.')
+    if (!quote.project?.trim()) throw new Error('Preencha o nome da obra no cadastro do cliente.')
+    if (items.length && !data) throw new Error('Aguarde ou recalcule os itens antes de salvar.')
+    savingRef.current = true
+    setSaving(true)
+    try {
+      const saved = await accountRequest('/quotations', 'POST', { customer_id: quote.customerId, creation_key: quote.draftKey,
+        quotation_id: quote.quotationId || null, version: quote.version || 0, quote, items,
+        calculation: data, pricing: calculateQuote(items, data?.items, quote.commercial) })
+      setQuote(prev => ({ ...prev, ...saved }))
+      setNotice('Orçamento ' + saved.number + ' salvo · versão ' + saved.version)
+      return saved
+    } finally { savingRef.current = false; setSaving(false) }
   }
+  async function openDocument(setOpen) {
+    if (quote.customerId && !quote.quotationId) {
+      try { await persistQuote() } catch (e) { setError(e.message); return }
+    }
+    setOpen(true)
+  }
+  async function openVersion(id) {
+    try {
+      const saved = await accountRequest('/quotation-versions/' + id)
+      const snap = saved.snapshot
+      ++calculationVersion.current
+      setQuote({ ...snap.quote, quotationId: saved.quotation_id, version: saved.version_number, versionId: saved.version_id })
+      setItems(snap.items)
+      setData(snap.calculation)
+      setLoading(false)
+      setError('')
+      setNotice('Orçamento ' + snap.quote.number + ' aberto · versão ' + saved.version_number)
+    } catch (e) { setError(e.message) }
+  }
+  function clearItems() { setItems([]); calculate([]); setNotice('') }
+  const [defaults,setDefaults] = useState(null)
+  const applyDefaults = ({factor,perArea,perUnit,fixed}) => setDefaults({factor,perArea,perUnit,fixed})
+  useEffect(() => {
+    accountRequest('/company/configuration').then(applyDefaults).catch(e => setError(e.message))
+  }, [member.id])
+  useEffect(() => {
+    if (defaults) setQuote(old => old.quotationId || old.commercial?.factor != null ? old :
+      {...old, commercial:{...defaults,...old.commercial}})
+  }, [defaults,quote.draftKey])
+  if (section === 'settings') return <Settings member={member} close={() => setSection('home')} onSave={config => {
+    applyDefaults(config)
+    if (!quote.quotationId) { setQuote(old => ({...old,commercial:{...old.commercial,factor:config.factor,
+      perArea:config.perArea,perUnit:config.perUnit,fixed:config.fixed}})); calculate(items) }
+  }}/>
 
   return (
-    <div className="app-shell">
-      <Sidebar openFullQuote={() => setFullQuoteOpen(true)} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} />
-      <div className="workspace">
-        <Header apiOnline={apiOnline} />
-        <main className="content">
-          <div className="page-head"><div><span className="eyebrow">ORÇAMENTO</span><h1>Novo Cliente / Orçamento</h1><p>Monte o pedido, calcule custos técnicos e gere o plano de compra.</p></div><div className="page-actions"><button className="secondary" onClick={resetBaseline}>Restaurar teste validado</button><button className="primary" onClick={() => calculate()} disabled={loading}>{loading ? 'Calculando...' : '↻ Recalcular pedido'}</button></div></div>
-          {error && <div className="error-banner">⚠ {error}</div>}
-          <div className="dashboard-grid">
-            <div className="main-column">
-              <ClientCard quote={quote} setQuote={setQuote} />
-              <ItemsTable items={items} onRemove={removeItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
-              <Analysis data={data} activeTab={activeTab} setActiveTab={setActiveTab} />
+    <div className={`meister-app ${section === 'home' ? 'is-home' : 'is-section'}`} onClick={event => {
+      if (section !== 'home' && (event.target === event.currentTarget || event.target.matches('main.meister-content'))) {
+        setSection('home')
+      }
+    }}>
+      <main className="meister-content">
+        {section !== 'home' && <header className="section-navigation">
+          <button className="secondary" onClick={() => setSection(section === 'items' ? 'client' : 'home')}>
+            {section === 'items' ? '← Voltar para cliente' : '← Voltar ao início'}
+          </button>
+          <span className="connection-status" role="status">{apiOnline === null ? 'Conectando…' : apiOnline ? 'Conectado' : 'Sem conexão'}</span>
+          <img src={`${import.meta.env.BASE_URL}images/meister-logo.png`} alt="Meister Perfis em PVC" />
+        </header>}
+        <div className="home-container">
+          <div className="home-toolbar">
+            <div className="home-actions">
+              <div className="company-active"><small>Empresa selecionada</small><strong>{member.company}</strong></div>
+              <button className="secondary settings-action" onClick={() => setSection('settings')}><span aria-hidden="true">⚙</span> Configurações</button>
+              <button className="logout-action" onClick={logout}><span aria-hidden="true">↪</span> Sair</button>
             </div>
-            <Summary data={data} openFullQuote={() => setFullQuoteOpen(true)} openProductionOrder={() => setProductionOrderOpen(true)} />
+            <div className="home-kpis" aria-label="Indicadores do pedido">
+              <Kpi label="Itens" value={items.length} tone="blue" />
+              <Kpi label="Alertas" value={data ? (data.purchase_plan?.warnings?.length || 0) + (data.items || []).flatMap(i => i.warnings || []).length : '—'} tone="amber" />
+              <Kpi label="Aproveitamento" value={data ? `${number(globalUtilization(data.purchase_plan), 2)}%` : '—'} tone="green" />
+              <Kpi label="Barras" value={data ? totalBars(data.purchase_plan) : '—'} tone="purple" />
+            </div>
           </div>
-        </main>
-      </div>
-      <ProductionOrderDialog open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+          {notice && <p role="status">{notice}</p>}
+          {error && <div className="error-banner" role="alert">{error}</div>}
+          {section === 'home' ? <>
+            <div className="home-welcome">
+              <div><span className="eyebrow">SEU ESPAÇO DE TRABALHO</span><h1>O que vamos fazer hoje?</h1><p>Selecione uma área para continuar.</p></div>
+              <span className="connection-status" role="status"><span className={`api-dot ${apiOnline === null ? 'checking' : apiOnline ? 'online' : 'offline'}`} />{apiOnline === null ? 'Conectando…' : apiOnline ? 'Conectado' : 'Sem conexão'}</span>
+            </div>
+            <HomeNavigation onClient={() => setSection('client')} onItems={() => setSection('items')} onQuote={() => openDocument(setFullQuoteOpen)} onProduction={() => openDocument(setProductionOrderOpen)} />
+            <h2>Pedidos de materiais</h2>
+            <nav className="home-navigation home-navigation-materials" aria-label="Pedidos de materiais">{Object.entries(groups).map(([key, [label, icon]]) =>
+              <button key={key} className="home-tile" onClick={() => setSection(key)}><span className="home-tile-icon" aria-hidden="true">{icon}</span><strong>{label}</strong></button>
+            )}</nav>
+          </> : <div className="section-body">
+            <h1 ref={sectionHeading} tabIndex={-1}>{groups[section] ? 'Pedido de ' + groups[section][0].toLowerCase() : section === 'client' ? 'Cadastro de Cliente' : 'Itens do orçamento'}</h1>
+            {groups[section] ? <MaterialOrders group={section} data={data} quote={quote} money={money} number={number} /> : section === 'client' ? <>
+              <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} onContinue={() => setSection('items')}>
+                <ClientCard nextCode={nextCode} quote={quote} setQuote={setQuote} />
+              </CustomerDirectory>
+              {quote.customerId && <ClientHistory customerId={quote.customerId} versionId={quote.versionId} openVersion={openVersion} />}
+            </> : <>
+              <ItemsTable results={data?.items} items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
+              <div className="section-footer"><button className="primary" onClick={() => openDocument(setFullQuoteOpen)}>Visualizar Orçamento Completo</button><button className="secondary" onClick={() => openDocument(setProductionOrderOpen)}>Ordem de Produção de Conferência</button></div>
+            </>}
+          </div>}
+          <Summary data={data} />
+        </div>
+      </main>
+      <ProductionOrderDialog persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
+      {fullQuoteOpen && <FullQuoteDialog backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'

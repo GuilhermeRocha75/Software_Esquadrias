@@ -2,6 +2,9 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import os
+from contextlib import ExitStack
+from zipfile import ZipFile
+from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,7 +37,7 @@ from .production_schemas import ProductionOrderRequest, ProductionOrder
 from .production_service import build_production_order
 from .production_layout import ProductionLayoutRequest, ProductionLayoutDocument, prepare_production_layout
 from .quote_pdf import QuotePdf, render_quote
-from .production_images import ProductionImageManifest, ProductionImageStore
+from .production_images import MeisterQuoteImages, ProductionImageManifest, ProductionImageStore
 from .production_pdf import ProductionPdfRequest, ProductionPdfReadiness, production_pdf_readiness, render_production_pdf, pdf_model_headings
 from .schemas import (
     FixoItemRequest, FixoPurchasePlanRequest,
@@ -53,6 +56,15 @@ app = FastAPI(
     description="API inicial da Plataforma de Gestão e Engenharia para Esquadrias.",
 )
 
+
+from .accounts import router as accounts_router
+from .company_config import router as config_router, read_config
+from .company_pricing import price_result
+from .accounts import session, connection
+app.include_router(config_router)
+app.include_router(accounts_router)
+from .customer_history import document_destination, keep_document, router as history_router
+app.include_router(history_router)
 
 def _cors_origins() -> list[str]:
     raw = os.getenv("CORS_ALLOWED_ORIGINS")
@@ -83,25 +95,57 @@ def preview_production_order(payload: ProductionOrderRequest) -> ProductionOrder
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+_LOCAL_IMAGE_MANIFEST = Path(__file__).resolve().parents[2] / ".private/op-b1/images/manifest.json"
+
+
 def _production_image_store():
-    from pathlib import Path
-    manifest_path = os.getenv("OP_IMAGE_MANIFEST")
-    if not manifest_path:
+    configured_manifest = os.getenv("OP_IMAGE_MANIFEST")
+    path = Path(configured_manifest) if configured_manifest else _LOCAL_IMAGE_MANIFEST
+    if not configured_manifest and not path.is_file():
         return None
     try:
-        path = Path(manifest_path)
         manifest = ProductionImageManifest.model_validate_json(path.read_text(encoding="utf-8"))
         return ProductionImageStore(Path(os.getenv("OP_IMAGE_STORAGE_ROOT", str(path.parent))), manifest)
     except (ValueError, OSError):
         raise HTTPException(status_code=503, detail="Armazenamento privado de imagens da OP indisponível.") from None
 
 
+def company_images(image_store, destination, company_id):
+    if not isinstance(destination, tuple):
+        return image_store
+    member = destination[3]
+    if company_id != member["company_id"]:
+        raise HTTPException(403, "Documento de outra empresa.")
+    if image_store is None or image_store.manifest.company_id == company_id:
+        return image_store
+    # O manifesto histórico instalado na Fenster foi criado com o UUID da demonstração.
+    if member["slug"] == "fenster" and str(image_store.manifest.company_id) == "00000000-0000-0000-0000-000000000001":
+        manifest = image_store.manifest.model_copy(update={"company_id": company_id})
+        return ProductionImageStore(image_store.root, manifest)
+    return None
+
+
 @app.post("/api/v1/quotes/full-pdf", response_class=Response)
-def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store)):
+def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     try:
-        pdf, missing = render_quote(payload, image_store, os.getenv("ORC_CROQUIS_DIR"))
+        image_store = company_images(image_store, destination, payload.company_id)
+        cover = None
+        if isinstance(destination, tuple):
+            db, _, _, member = destination
+            config = read_config(db, member["company_id"])
+            cover = config.cover or (None if member["slug"] == "fenster" else "")
+        directory = os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS")
+        with ExitStack() as resources:
+            if isinstance(destination, tuple) and member["slug"] in {"menster", "meister"}:
+                archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
+                image_store = MeisterQuoteImages(archive, payload.company_id)
+                directory = None
+            pdf, missing = render_quote(payload, image_store, directory, cover)
+
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    if isinstance(destination, tuple):
+        keep_document(destination, "orcamento", payload.number, pdf, payload)
     return Response(pdf, media_type="application/pdf", headers={
         "Content-Disposition": 'inline; filename="orcamento-completo.pdf"',
         "Cache-Control": "no-store",
@@ -119,9 +163,10 @@ def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depe
 
 
 @app.post("/api/v1/production-orders/pdf-readiness", response_model=ProductionPdfReadiness)
-def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store)) -> ProductionPdfReadiness:
+def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)) -> ProductionPdfReadiness:
     """Check review assets/findings; manufacturing release remains unavailable."""
     try:
+        image_store = company_images(image_store, destination, payload.production_order.company_id)
         layout = prepare_production_layout(payload, image_store=image_store)
         return production_pdf_readiness(layout, image_store=image_store)
     except ValueError as exc:
@@ -129,14 +174,17 @@ def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_st
 
 
 @app.post("/api/v1/production-orders/pdf", responses={200: {"content": {"application/pdf": {}}}, 409: {"description": "Emissão para fabricação bloqueada"}})
-def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store)):
+def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     """Return private, non-cacheable review PDF; never an authorized production OP."""
     try:
+        image_store = company_images(image_store, destination, payload.layout_request.production_order.company_id)
         layout = prepare_production_layout(payload.layout_request, image_store=image_store)
         readiness = production_pdf_readiness(layout, image_store=image_store)
         if payload.purpose == "PRODUCTION":
             raise HTTPException(status_code=409, detail={"code": "FABRICATION_BLOCKED", **readiness.model_dump(mode="json")})
         result = render_production_pdf(layout, image_store=image_store, model_headings=pdf_model_headings(payload.layout_request))
+        if isinstance(destination, tuple):
+            keep_document(destination, "op-conferencia", payload.layout_request.production_order.order_id, result.content, payload)
         return Response(content=result.content, media_type="application/pdf", headers={
             "Content-Disposition": f'inline; filename="op-conferencia-{layout.layout_sha256[:12]}.pdf"',
             "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
@@ -869,6 +917,15 @@ def calculate_maxim_ar_purchase_plan(payload: MaximArPurchasePlanRequest):
 
 @app.post("/api/v1/purchase-plans/calculate-all")
 def calculate_unified_purchase_plan(payload: UnifiedPurchasePlanRequest):
+    return unified_plan(payload, {})
+
+
+@app.post("/api/v1/company/calculate-all")
+def company_plan(payload: UnifiedPurchasePlanRequest, member=Depends(session), db=Depends(connection)):
+    return unified_plan(payload, read_config(db, member["company_id"]).materials)
+
+
+def unified_plan(payload, prices):
     """Plano FFD único para pedidos mistos CR + Maxim-Ar."""
     try:
         order_items = []
@@ -886,9 +943,10 @@ def calculate_unified_purchase_plan(payload: UnifiedPurchasePlanRequest):
             else:
                 cfg = _to_config(item)
                 result = calculate_sliding(cfg)
+            result = price_result(result, prices)
             order_items.append((cfg, result))
             serialized_items.append(_serialize_result(cfg, result))
-        plan = build_order_purchase_plan(order_items, kerf_mm=payload.kerf_mm)
+        plan = build_order_purchase_plan(order_items, kerf_mm=payload.kerf_mm, prices=prices)
         return {
             "items": serialized_items,
             "purchase_plan": _serialize_purchase_plan(plan),
