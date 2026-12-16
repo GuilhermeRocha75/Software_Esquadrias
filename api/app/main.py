@@ -152,7 +152,7 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
                 archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
                 image_store = MeisterQuoteImages(archive, payload.company_id)
                 directory = None
-            pdf, missing = render_quote(payload, image_store, directory, cover, findings)
+            pdf, missing = render_quote(payload, image_store, directory if image_store is None else None, cover, findings)
 
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -174,8 +174,16 @@ def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depe
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def document_images(destination=Depends(document_destination), local=Depends(_production_image_store)):
+    if isinstance(destination, tuple) and destination[3]["slug"] in {"menster", "meister"}:
+        with ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip") as archive:
+            yield MeisterQuoteImages(archive, destination[3]["company_id"])
+    else:
+        yield local
+
+
 @app.post("/api/v1/production-orders/pdf-readiness", response_model=ProductionPdfReadiness)
-def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)) -> ProductionPdfReadiness:
+def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(document_images), destination=Depends(document_destination)) -> ProductionPdfReadiness:
     """Check review assets/findings; manufacturing release remains unavailable."""
     try:
         image_store = company_images(image_store, destination, payload.production_order.company_id)
@@ -186,7 +194,7 @@ def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_st
 
 
 @app.post("/api/v1/production-orders/pdf", responses={200: {"content": {"application/pdf": {}}}, 409: {"description": "Emissão para fabricação bloqueada"}})
-def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
+def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(document_images), destination=Depends(document_destination)):
     """Return private, non-cacheable review PDF; never an authorized production OP."""
     try:
         image_store = company_images(image_store, destination, payload.layout_request.production_order.company_id)
