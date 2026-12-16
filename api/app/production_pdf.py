@@ -316,9 +316,9 @@ class _Renderer:
             self.canvas.showPage()
         self.page_number += 1
         self.pages.append(PdfPageTrace(page_number=self.page_number, item_id=page.item_id, kind=kind))
-        self.text(18, 823, REVIEW_LABEL, 10, True)
-        self.text(18, 22, "Conferência B2 — pendências não resolvidas. Não utilizar para fabricação.", 6.4, True)
+        self.text(18, 823, f"Orçamento {page.header.client_name or ''}".strip(), 10, True)
         self.text(440, 22, f"Página {self.page_number}", 6.4)
+        self.text(285, 11, "Orçamento elaborado com o software exclusivo da Meister.", 7)
         self.text(18, 11, f"Snapshot: {self.layout.layout_sha256[:24]} | {PDF_RENDERER_VERSION}", 5.2)
         if continuation or kind == "FINDINGS":
             self.y = 795

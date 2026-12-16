@@ -1007,7 +1007,7 @@ export default function App({ member, logout }) {
         </div>
       </main>
       <ProductionOrderDialog persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+      {fullQuoteOpen && <FullQuoteDialog isAdmin={member.role === 'ADMIN'} backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'

@@ -129,6 +129,18 @@ def company_images(image_store, destination, company_id):
 def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     try:
         image_store = company_images(image_store, destination, payload.company_id)
+        findings = []
+        if payload.include_findings:
+            if not isinstance(destination, tuple) or destination[3]["role"] != "ADMIN":
+                raise HTTPException(403, "Apenas administradores podem incluir pendências.")
+            db, version_id, _, _ = destination
+            row = db.execute("SELECT snapshot->'calculation' AS calculation FROM quotation_versions WHERE id=%s",
+                             (version_id,)).fetchone()
+            calculation = row["calculation"] or {}
+            for warning in (calculation.get("purchase_plan") or {}).get("warnings", []):
+                findings.append(warning["message"])
+            for i, item in enumerate(calculation.get("items", []), 1):
+                findings.extend(f"Item {i}: {w['message']}" for w in item.get("warnings", []))
         cover = None
         if isinstance(destination, tuple):
             db, _, _, member = destination
@@ -140,7 +152,7 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
                 archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
                 image_store = MeisterQuoteImages(archive, payload.company_id)
                 directory = None
-            pdf, missing = render_quote(payload, image_store, directory, cover)
+            pdf, missing = render_quote(payload, image_store, directory, cover, findings)
 
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

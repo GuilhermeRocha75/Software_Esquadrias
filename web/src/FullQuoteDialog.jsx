@@ -74,7 +74,7 @@ const noteOptions = [
     'ESQUADRIAS EM PVC NA COR AMADEIRADA COM 20 ANOS DE GARANTIA NO PERFIL!',
 ]
 
-export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
+export default function FullQuoteDialog({ isAdmin, backToItems, saving, quote, setQuote, items, data, apiUrl, close, money, modelLabel, persistQuote, companyId }) {
   const [saveMessage, setSaveMessage] = useState('')
   const dialog = useRef(null)
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, 
       const metadata = Object.fromEntries(items.map(item => [item.id, { finishKey: colors[item.id] || item.finish_key }]))
       const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, companyId)
       payload = JSON.stringify({
-        company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
+        include_findings: !!(isAdmin && options.includeFindings), company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
         project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
         date: (quote.date || '').split('-').reverse().join('/'), notes: [...noteOptions.filter(note => selectedNotes.includes(note)), options.customNotesEnabled && options.customNotes?.trim()].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
@@ -115,6 +115,7 @@ export default function FullQuoteDialog({ backToItems, saving, quote, setQuote, 
       <div className="form-grid">{[['payment', 'Condições de pagamento'], ['delivery', 'Prazo de entrega'], ['validity', 'Validade']].map(([key, label]) =>
         <label key={key}>{label}<input maxLength={500} value={options[key] || ''} onChange={e => update(key, e.target.value)} /></label>)}</div>
       <fieldset><legend>Observações do orçamento</legend>
+        {isAdmin && <label><input type="checkbox" checked={!!options.includeFindings} onChange={e => update('includeFindings', e.target.checked)} /> Incluir página de pendências e divergências</label>}
         {noteOptions.map(note => <label key={note} style={{display: 'flex', gap: '0.5rem', marginBlock: '0.5rem'}}>
           <input type="checkbox" checked={selectedNotes.includes(note)} onChange={event =>
             update('selectedNotes', event.target.checked ? [...selectedNotes, note] : selectedNotes.filter(value => value !== note))} />

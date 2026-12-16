@@ -38,6 +38,7 @@ class QuotePdf(BaseModel):
     payment: str = Field(default="", max_length=500)
     delivery: str = Field(default="", max_length=500)
     validity: str = Field(default="", max_length=500)
+    include_findings: bool = False
     installation: FiniteFloat
     lines: list[QuoteLine] = Field(min_length=1, max_length=51)
 
@@ -64,10 +65,10 @@ def sketch(store, directory, company, key, finish, basename, inputs=None):
     return None
 
 
-def render_quote(payload, store=None, directory=None, cover_image=None):
+def render_quote(payload, store=None, directory=None, cover_image=None, findings=()):
     stream = BytesIO()
     doc = SimpleDocTemplate(stream, pagesize=A4, leftMargin=17*mm, rightMargin=17*mm,
-                            topMargin=17*mm, bottomMargin=19*mm, title="Orçamento completo")
+                            topMargin=17*mm, bottomMargin=19*mm, title=f"Orçamento {payload.client}")
     ink = colors.HexColor("#20384a")
     def paragraph(value, size=10, bold=False):
         style = ParagraphStyle("quote", fontName="Helvetica-Bold" if bold else "Helvetica",
@@ -83,7 +84,7 @@ def render_quote(payload, store=None, directory=None, cover_image=None):
                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 5)]))
         return block
 
-    story = [PageBreak(), paragraph("Orçamento completo", 21, True), paragraph("   |   ".join(filter(None, [f"Nº {payload.number}", payload.date]))),
+    story = [PageBreak(), paragraph(f"Orçamento {payload.client}", 21, True), paragraph("   |   ".join(filter(None, [f"Nº {payload.number}", payload.date]))),
              Spacer(1, 10), paragraph(payload.client, 14, True)]
     for label, value in [("Código do cliente", payload.client_code), ("Telefone", payload.phone), ("Cidade", payload.city), ("Obra", payload.project), ("Código da obra", payload.work_code)]:
         if value:
@@ -123,9 +124,13 @@ def render_quote(payload, store=None, directory=None, cover_image=None):
     if notes:
         story.extend([Spacer(1, 6), paragraph("Observações", 10, True)])
         story.extend(paragraph(note) for note in notes)
-    story.extend([Spacer(1, 12), paragraph("Orçamento elaborado com o software exclusivo da Meister.", 9)])
+    if payload.include_findings:
+        story.extend([PageBreak(), paragraph("Pendências e divergências", 16, True), Spacer(1, 10)])
+        messages = [*findings, *(f"Item {i}: croqui indisponível." for i in missing)]
+        story.extend(paragraph(message) for message in messages or ["Nenhuma pendência registrada."])
     def footer(canvas, document):
         canvas.setFont("Helvetica", 8)
+        canvas.drawString(17*mm, 6*mm, "Orçamento elaborado com o software exclusivo da Meister.")
         canvas.drawString(17*mm, 10*mm, "Croquis ilustrativos, sem escala.")
         canvas.drawRightString(193*mm, 10*mm, f"Página {document.page}")
     def cover(canvas, document):
