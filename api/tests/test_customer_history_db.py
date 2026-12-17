@@ -46,6 +46,29 @@ class CompanyHistoryTests(unittest.TestCase):
         self.api = TestClient(app)
         self.addCleanup(self.api.close)
 
+    def test_platform_and_company_permissions(self):
+        def sign_in(credentials):
+            response = self.api.post("/api/v1/login", json=dict(zip(("username","password"), credentials)))
+            self.assertEqual(response.status_code, 200, response.text)
+            return {"Authorization": "Bearer " + response.json()["token"]}
+
+        with psycopg.connect(os.environ["DATABASE_URL"]) as db:
+            db.execute("UPDATE app_users SET platform_role='PLATFORM_ADMIN' WHERE username=%s",
+                       (self.credentials[0][0],))
+        master, local = map(sign_in, self.credentials)
+        session = self.api.get("/api/v1/session", headers=local).json()
+        self.assertTrue(session["initial_password"])
+        path = "/api/v1/platform/companies/" + session["company_id"]
+        self.assertEqual(self.api.put(path, headers=local, json={"active":False}).status_code,403)
+        self.assertEqual(self.api.put(path, headers=master, json={"active":False}).status_code,204)
+        self.assertEqual(self.api.get("/api/v1/session", headers=local).status_code,401)
+        self.assertEqual(self.api.put(path, headers=master, json={"active":True}).status_code,204)
+        self.assertEqual(self.api.get("/api/v1/session", headers=local).status_code,401)
+        local = sign_in(self.credentials[1])
+        self.assertEqual(self.api.put("/api/v1/profile/password", headers=local,
+            json={"current":self.credentials[1][1],"password":uuid4().hex}).status_code,204)
+        self.assertFalse(self.api.get("/api/v1/session",headers=local).json()["initial_password"])
+
     def test_company_sequences_and_access(self):
         clients = []
         for username, password in self.credentials:

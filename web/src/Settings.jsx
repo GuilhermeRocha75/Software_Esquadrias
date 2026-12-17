@@ -1,3 +1,4 @@
+import PlatformAccess from './PlatformAccess'
 import { useEffect, useState } from 'react'
 import Profile from './Profile'
 import { accountRequest } from './accountApi'
@@ -63,8 +64,11 @@ function Company({ onSave }) {
 
 export default function Settings({member,close,onSave}) {
   const [tab,setTab] = useState('Perfil')
+  const tabs = ['Perfil']
+  if (['ADMIN','OWNER'].includes(member.role)) tabs.push('Empresa')
+  if (member.platform_role === 'PLATFORM_ADMIN') tabs.push('Acessos')
   return <main className="content"><button className="secondary" onClick={close}>← Voltar ao início</button>
-    <h1>Configurações</h1><div className="settings-layout"><nav aria-label="Configurações">{(['ADMIN','OWNER'].includes(member.role) ? ['Perfil','Empresa'] : ['Perfil']).map(name =>
+    <h1>Configurações</h1><div className="settings-layout"><nav aria-label="Configurações">{tabs.map(name =>
       <button key={name} className={tab === name ? 'primary':'secondary'} aria-pressed={tab === name} onClick={() => setTab(name)}>{name}</button>)}</nav>
-    <div className="settings-panel">{tab === 'Perfil' ? <Profile member={member}/> : <Company onSave={onSave}/>}</div></div></main>
+    <div className="settings-panel">{tab === 'Perfil' ? <Profile member={member}/> : tab === 'Acessos' ? <PlatformAccess member={member}/> : <Company onSave={onSave}/>}</div></div></main>
 }
