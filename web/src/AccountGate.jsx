@@ -8,7 +8,9 @@ export default function AccountGate() {
   const [busy, setBusy] = useState(!!sessionStorage.getItem(key))
   const [error, setError] = useState('')
   const [visible, setVisible] = useState(false)
+  const [suggestPassword,setSuggestPassword] = useState(false)
   function clear() {
+    setSuggestPassword(false)
     setVisible(false)
     sessionStorage.removeItem(key)
     setMember(null)
@@ -36,12 +38,19 @@ export default function AccountGate() {
         localStorage.setItem('software-esquadrias-' + field + ':' + current.company_id, empty)
       }
       setMember(current)
+      setSuggestPassword(current.initial_password === true)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   async function logout() {
     try { await accountRequest('/session', 'DELETE') } finally { clear() }
   }
-  if (member) return <App key={member.id} member={member} logout={logout} />
+  if (member) return <><App key={member.id} member={member} logout={logout} />
+    {suggestPassword && <dialog ref={element => { if (element && !element.open) element.showModal() }}
+      onClose={() => setSuggestPassword(false)} aria-labelledby="initial-password">
+      <h2 id="initial-password">Sugestão: Alterar Senha Padrão</h2>
+      <p>Você pode alterar sua senha em Configurações → Perfil.</p>
+      <form method="dialog"><button autoFocus>Entendi</button></form>
+    </dialog>}</>
   return <main className="login-page"><form className="login-card" onSubmit={login}>
     <span className="eyebrow">SOFTWARE ESQUADRIAS</span><h1>Entrar</h1>
     <label>Usuário<input name="username" autoComplete="username" required autoFocus /></label>
