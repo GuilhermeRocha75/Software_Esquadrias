@@ -8,7 +8,7 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, HTTPException, Response
 from psycopg.rows import dict_row
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 from typing import Annotated
 
 router = APIRouter(prefix="/api/v1")
@@ -248,9 +248,33 @@ class NewCompany(BaseModel):
     password: str = Field(min_length=4, max_length=256)
 
 
+    @field_validator("slug", mode="before")
+    @classmethod
+    def normalize_admin_login(cls, value):
+        if isinstance(value, str):
+            return value.strip().lower().removeprefix("adm@")
+        return value
+
+
+class CompanyDetails(BaseModel):
+    legal_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)]
+    trade_name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=150)]
+    document_number: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)]
+
+
+@router.patch("/platform/companies/{company_id}")
+def edit_company(company_id: UUID, data: CompanyDetails, member=Depends(platform_admin), db=Depends(connection)):
+    row = db.execute("""UPDATE companies SET legal_name=%s,trade_name=%s,document_number=%s
+        WHERE id=%s RETURNING id,legal_name,trade_name,document_number,slug,active""",
+        (data.legal_name, data.trade_name, data.document_number, company_id)).fetchone()
+    if not row:
+        raise HTTPException(404, "Empresa não encontrada.")
+    return row
+
+
 @router.get("/platform/companies")
 def platform_companies(member=Depends(platform_admin), db=Depends(connection)):
-    return db.execute("SELECT id,legal_name,slug,active FROM companies ORDER BY legal_name,id").fetchall()
+    return db.execute("SELECT id,legal_name,trade_name,document_number,slug,active FROM companies ORDER BY legal_name,id").fetchall()
 
 
 @router.post("/platform/companies", status_code=201)
