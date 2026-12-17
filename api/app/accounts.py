@@ -172,7 +172,8 @@ def employees(member=Depends(manager), db=Depends(connection)):
 
 @router.post("/employees", status_code=201)
 def add_employee(data: Employee, member=Depends(manager), db=Depends(connection)):
-    if not member["slug"]:
+    company = db.execute("SELECT slug FROM companies WHERE id=%s FOR SHARE", (member["company_id"],)).fetchone()
+    if not company or not company["slug"]:
         raise HTTPException(409, "Configure o identificador da empresa.")
     if data.password:
         initial_hash = passwords.hash(data.password)
@@ -182,7 +183,7 @@ def add_employee(data: Employee, member=Depends(manager), db=Depends(connection)
         if not settings or not settings["hash"]:
             raise HTTPException(422, "Informe uma senha inicial para esta empresa.")
         initial_hash = settings["hash"]
-    username = f"{data.login}@{member['slug']}"
+    username = f"{data.login}@{company['slug']}"
     try:
         row = db.execute("""INSERT INTO app_users(name,username,email,password_hash)
             VALUES (%s,%s,%s,%s) RETURNING id,username""",
@@ -214,13 +215,17 @@ def next_customer_code(member=Depends(session), db=Depends(connection)):
 
 @router.put("/employees/{membership_id}")
 def edit_employee(membership_id: UUID, data: Employee, member=Depends(manager), db=Depends(connection)):
-    row = db.execute("""SELECT u.id,u.username FROM company_memberships m JOIN app_users u ON u.id=m.user_id
+    company = db.execute("SELECT slug FROM companies WHERE id=%s FOR SHARE", (member["company_id"],)).fetchone()
+    row = db.execute("""SELECT u.id,u.username,m.role FROM company_memberships m JOIN app_users u ON u.id=m.user_id
         WHERE (u.platform_role='USER' OR u.id=%s) AND m.id=%s AND m.company_id=%s AND NOT EXISTS (SELECT 1 FROM company_memberships other
         WHERE other.user_id=u.id AND other.company_id<>m.company_id) FOR UPDATE OF u""",
         (member["user_id"], membership_id, member["company_id"])).fetchone()
     if not row:
         raise HTTPException(404, "Usuário não disponível para edição.")
-    username = row["username"] if data.login == row["username"].split("@")[0] else f"{data.login}@{member['slug']}"
+    if row["role"] in ("ADMIN", "OWNER") and member["platform_role"] != "PLATFORM_ADMIN":
+        if data.password or data.login != row["username"].split("@")[0]:
+            raise HTTPException(403, "Apenas o administrador da plataforma pode editar este acesso.")
+    username = row["username"] if data.login == row["username"].split("@")[0] else f"{data.login}@{company['slug']}"
     try:
         db.execute("UPDATE app_users SET name=%s,username=%s,initial_password=(initial_password OR %s),password_hash=coalesce(%s,password_hash) WHERE id=%s",
                    (data.name, username, bool(data.password), passwords.hash(data.password) if data.password else None, row["id"]))
@@ -262,13 +267,50 @@ class CompanyDetails(BaseModel):
     document_number: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)]
 
 
+    slug: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9-]{0,59}$")
+    admin_id: UUID | None = None
+    admin_login: str | None = Field(default=None, pattern=r"^[a-z0-9][a-z0-9._-]{0,59}$")
+    admin_password: str | None = Field(default=None, min_length=4, max_length=256)
+
+
 @router.patch("/platform/companies/{company_id}")
 def edit_company(company_id: UUID, data: CompanyDetails, member=Depends(platform_admin), db=Depends(connection)):
-    row = db.execute("""UPDATE companies SET legal_name=%s,trade_name=%s,document_number=%s
-        WHERE id=%s RETURNING id,legal_name,trade_name,document_number,slug,active""",
-        (data.legal_name, data.trade_name, data.document_number, company_id)).fetchone()
-    if not row:
+    company = db.execute("SELECT slug FROM companies WHERE id=%s FOR UPDATE", (company_id,)).fetchone()
+    if not company:
         raise HTTPException(404, "Empresa não encontrada.")
+    slug = data.slug or company["slug"]
+    try:
+        row = db.execute("""UPDATE companies SET legal_name=%s,trade_name=%s,document_number=%s,slug=%s
+            WHERE id=%s RETURNING id,legal_name,trade_name,document_number,slug,active""",
+            (data.legal_name, data.trade_name, data.document_number, slug, company_id)).fetchone()
+        if data.admin_id or data.admin_login or data.admin_password or slug != company["slug"]:
+            users = db.execute("""SELECT u.id,u.username,m.id AS membership,m.role FROM app_users u
+                JOIN company_memberships m ON m.user_id=u.id WHERE m.company_id=%s FOR UPDATE OF u""",
+                (company_id,)).fetchall()
+            if (data.admin_login or data.admin_password or data.admin_id) and not any(
+                u["membership"] == data.admin_id and u["role"] in ("ADMIN","OWNER") for u in users
+            ):
+                raise HTTPException(422, "Selecione um administrador desta empresa.")
+            for user in users:
+                target = user["membership"] == data.admin_id
+                if not target and slug == company["slug"]:
+                    continue
+                local = (data.admin_login if target else None) or user["username"].split("@")[0]
+                username = f"{local}@{slug}"
+                password = data.admin_password if target else None
+                if username == user["username"] and not password:
+                    continue
+                if db.execute("SELECT 1 FROM company_memberships WHERE user_id=%s AND company_id<>%s",
+                              (user["id"],company_id)).fetchone():
+                    raise HTTPException(409, "Este usuário possui vínculo com outra empresa.")
+                db.execute("""UPDATE app_users SET username=%s,
+                    email=CASE WHEN email=username||'.invalid' THEN %s ELSE email END,
+                    password_hash=coalesce(%s,password_hash),initial_password=(initial_password OR %s)
+                    WHERE id=%s""", (username,username+".invalid",passwords.hash(password) if password else None,
+                                      bool(password),user["id"]))
+                db.execute("DELETE FROM login_sessions WHERE membership_id=%s",(user["membership"],))
+    except psycopg.errors.UniqueViolation:
+        raise HTTPException(409, "O identificador ou login já está em uso.")
     return row
 
 
@@ -303,7 +345,7 @@ def company_access(company_id: UUID, data: Access, member=Depends(platform_admin
 
 @router.get("/platform/companies/{company_id}/employees")
 def platform_employees(company_id: UUID, member=Depends(platform_admin), db=Depends(connection)):
-    return db.execute("""SELECT m.id,u.username,u.name,u.platform_role,m.active FROM company_memberships m
+    return db.execute("""SELECT m.id,u.username,u.name,u.platform_role,m.role,m.active FROM company_memberships m
         JOIN app_users u ON u.id=m.user_id WHERE m.company_id=%s ORDER BY u.name""",(company_id,)).fetchall()
 
 
