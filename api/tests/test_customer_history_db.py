@@ -69,6 +69,32 @@ class CompanyHistoryTests(unittest.TestCase):
             json={"current":self.credentials[1][1],"password":uuid4().hex}).status_code,204)
         self.assertFalse(self.api.get("/api/v1/session",headers=local).json()["initial_password"])
 
+    def test_quote_without_project_and_customer_contact(self):
+        username, password = self.credentials[0]
+        token = self.api.post("/api/v1/login", json={"username": username, "password": password}).json()["token"]
+        headers = {"Authorization": "Bearer " + token}
+        contact = dict(name="Teste", email="a@example.org", street_address="Rua A", city="Esteio",
+                       uf="RS", customer_notes="Ligar pela manhã")
+        customer = self.api.post("/api/v1/customers", headers=headers, json=contact)
+        self.assertEqual(customer.status_code, 201, customer.text)
+        for key, value in contact.items():
+            self.assertEqual(customer.json()[key], value)
+        cid = customer.json()["id"]
+        draft = dict(customer_id=cid, quote={}, items=[], creation_key=str(uuid4()))
+        response = self.api.post("/api/v1/quotations", headers=headers, json=draft)
+        self.assertEqual(response.status_code, 200, response.text)
+        saved = response.json()
+        self.assertEqual(saved["workCode"], "")
+        draft.update(quotation_id=saved["quotationId"], version=saved["version"],
+                     quote=dict(project="Reforma", workAddress="Rua B", workCity="Canoas",
+                                workUf="RS", technician="Ana"))
+        updated = self.api.post("/api/v1/quotations", headers=headers, json=draft)
+        self.assertEqual(updated.status_code, 200, updated.text)
+        versions = self.api.get(f"/api/v1/customers/{cid}/history", headers=headers).json()
+        self.assertEqual([v["project"] for v in versions], ["Reforma", ""])
+        latest = self.api.get("/api/v1/quotation-versions/" + updated.json()["versionId"], headers=headers)
+        self.assertEqual(latest.json()["snapshot"]["quote"]["technician"], "Ana")
+
     def test_company_sequences_and_access(self):
         clients = []
         for username, password in self.credentials:

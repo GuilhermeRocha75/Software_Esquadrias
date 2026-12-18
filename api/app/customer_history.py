@@ -32,8 +32,6 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
     )
     work = str(data.quote.get("project") or "").strip()
     code = str(data.quote.get("workCode") or "").strip()
-    if not work:
-        raise HTTPException(422, "Informe o nome da obra.")
     existing_id = data.quotation_id
     retry = False
     if not existing_id and data.creation_key:
@@ -47,16 +45,17 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
     if existing_id:
         q = found(
             db.execute(
-                """SELECT q.id,q.quotation_number,p.name,p.work_code FROM quotations q
-            JOIN projects p ON p.id=q.project_id AND p.company_id=q.company_id
-            WHERE q.id=%s AND q.status <> 'DELETED' AND q.company_id=%s AND p.customer_id=%s FOR UPDATE OF q""",
+                """SELECT q.id,q.quotation_number,q.project_id,p.name,p.work_code FROM quotations q
+            LEFT JOIN projects p ON p.id=q.project_id AND p.company_id=q.company_id
+            WHERE q.id=%s AND q.status <> 'DELETED' AND q.company_id=%s AND q.customer_id=%s FOR UPDATE OF q""",
                 (existing_id, cid, client["id"]),
             ).fetchone()
         )
-        code = code or q["work_code"]
-        if (work, code) != (q["name"], q["work_code"]):
+        code = code or q["work_code"] or ""
+        if q["project_id"] and (work, code) != (q["name"], q["work_code"]):
             raise HTTPException(409, "Para outra obra, inicie um novo orçamento.")
-    else:
+    project_id = q["project_id"] if existing_id else None
+    if work and not project_id:
         project = db.execute(
             """SELECT id,work_code FROM projects WHERE company_id=%s AND customer_id=%s
             AND name=%s AND (%s='' OR work_code=%s) ORDER BY created_at,id LIMIT 1""",
@@ -70,14 +69,18 @@ def save_quote(data: QuoteDraft, member=Depends(writer), db=Depends(connection))
         code = code or db.execute("""UPDATE projects SET work_code=CASE WHEN work_code='' THEN
             'OB-' || upper(left(id::text,8)) ELSE work_code END WHERE id=%s RETURNING work_code""",
             (project["id"],)).fetchone()["work_code"]
+        project_id = project["id"]
+        if existing_id:
+            db.execute("UPDATE quotations SET project_id=%s WHERE id=%s", (project_id, existing_id))
+    if not existing_id:
         number = db.execute(
             "UPDATE companies SET next_quotation=next_quotation+1 WHERE id=%s RETURNING next_quotation",
             (cid,),
         ).fetchone()["next_quotation"]
         q = db.execute(
-            """INSERT INTO quotations(company_id,project_id,quotation_number,created_by,creation_key)
-            VALUES (%s,%s,%s,%s,%s) RETURNING id,quotation_number""",
-            (cid, project["id"], number, member["user_id"], data.creation_key),
+            """INSERT INTO quotations(company_id,project_id,quotation_number,created_by,creation_key,customer_id)
+            VALUES (%s,%s,%s,%s,%s,%s) RETURNING id,quotation_number""",
+            (cid, project_id, number, member["user_id"], data.creation_key, client["id"]),
         ).fetchone()
     last = db.execute(
         "SELECT id,version_number,snapshot FROM quotation_versions WHERE quotation_id=%s ORDER BY version_number DESC LIMIT 1",
@@ -139,13 +142,14 @@ def history(customer_id: UUID, member=Depends(session), db=Depends(connection)):
         ).fetchone()
     )
     return db.execute(
-        """SELECT p.name AS project,p.work_code,q.id AS quotation_id,q.quotation_number,
+        """SELECT coalesce(v.snapshot->'quote'->>'project',p.name,'') AS project,
+        coalesce(v.snapshot->'quote'->>'workCode',p.work_code,'') AS work_code,q.id AS quotation_id,q.quotation_number,
         v.id AS version_id,v.version_number,v.created_at,v.total,
         coalesce((SELECT jsonb_agg(jsonb_build_object('id',d.id,'kind',d.kind) ORDER BY d.created_at)
           FROM quotation_documents d WHERE d.version_id=v.id),'[]') AS documents
-        FROM projects p JOIN quotations q ON q.project_id=p.id AND q.company_id=p.company_id
-        LEFT JOIN quotation_versions v ON v.quotation_id=q.id WHERE q.status <> 'DELETED' AND p.company_id=%s AND p.customer_id=%s
-        ORDER BY p.name,q.quotation_number DESC,v.version_number DESC""",
+        FROM quotations q LEFT JOIN projects p ON q.project_id=p.id AND q.company_id=p.company_id
+        LEFT JOIN quotation_versions v ON v.quotation_id=q.id WHERE q.status <> 'DELETED' AND q.company_id=%s AND q.customer_id=%s
+        ORDER BY v.created_at DESC,q.quotation_number DESC,v.version_number DESC""",
         (cid, customer_id),
     ).fetchall()
 
