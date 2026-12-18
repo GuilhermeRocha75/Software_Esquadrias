@@ -145,8 +145,9 @@ def history(customer_id: UUID, member=Depends(session), db=Depends(connection)):
         """SELECT coalesce(v.snapshot->'quote'->>'project',p.name,'') AS project,
         coalesce(v.snapshot->'quote'->>'workCode',p.work_code,'') AS work_code,q.id AS quotation_id,q.quotation_number,
         v.id AS version_id,v.version_number,v.created_at,v.total,
-        coalesce((SELECT jsonb_agg(jsonb_build_object('id',d.id,'kind',d.kind) ORDER BY d.created_at)
-          FROM quotation_documents d WHERE d.version_id=v.id),'[]') AS documents
+        coalesce((SELECT jsonb_agg(jsonb_build_object('id',d.id,'kind',d.kind) ORDER BY d.kind)
+          FROM (SELECT DISTINCT ON (kind) id,kind FROM quotation_documents
+                WHERE version_id=v.id ORDER BY kind,created_at DESC,id DESC) d),'[]') AS documents
         FROM quotations q LEFT JOIN projects p ON q.project_id=p.id AND q.company_id=p.company_id
         LEFT JOIN quotation_versions v ON v.quotation_id=q.id WHERE q.status <> 'DELETED' AND q.company_id=%s AND q.customer_id=%s
         ORDER BY v.created_at DESC,q.quotation_number DESC,v.version_number DESC""",

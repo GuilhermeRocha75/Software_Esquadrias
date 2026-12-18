@@ -95,6 +95,14 @@ try {
     # OP B1/B2: manifesta imagens privadas para o processo filho da API.
     # Nunca copiar croquis, manifests ou PDFs para um diretório versionado.
     $opManifest = Join-Path $projectRoot '.private\op-b1\images\manifest.json'
+    $backup = Join-Path $projectRoot 'croquis_backup.zip'
+    $stamp = Join-Path $runRoot 'croquis-backup.sha256'
+    $digest = (Get-FileHash -LiteralPath $backup -Algorithm SHA256).Hash
+    if (!(Test-Path $opManifest) -or !(Test-Path $stamp) -or (Get-Content $stamp -Raw).Trim() -ne $digest) {
+        & $pythonPath (Join-Path $projectRoot 'tools\restaurar_croquis.py')
+        if ($LASTEXITCODE -ne 0) { throw 'Falha ao instalar os croquis.' }
+        Set-Content -LiteralPath $stamp -Value $digest -Encoding ASCII
+    }
     $opPreviouslyReady = Test-ApiReady
     if (-not $opPreviouslyReady -and (Test-PortBusy $apiPort)) {
         $apiPort = Get-FreePort 8001

@@ -41,7 +41,8 @@ export default function FixoModal({ onClose, onSave, options, item }) {
         {validation && <div className="error-banner">{validation}</div>}
         <section className="field-section"><h3 className="field-section-title">Dimensões</h3><div className="modal-grid">
           <label>Largura (mm)<input type="number" required min="1" step="any" value={form.width_mm} onChange={set('width_mm')} /></label>
-          <label>Altura (mm)<input type="number" required min="1" step="any" value={form.height_mm} onChange={set('height_mm')} /></label>
+          <label>Local<input type="text" value={form.location || ''} maxLength={100} placeholder="Ex.: sala" onChange={set('location')} /></label>
+            <label>Altura (mm)<input type="number" required min="1" step="any" value={form.height_mm} onChange={set('height_mm')} /></label>
           <label>Quantidade<input type="number" required min="1" step="1" value={form.quantity} onChange={set('quantity')} /></label>
         </div></section>
         <section className="field-section"><h3 className="field-section-title">Divisões do painel</h3><div className="modal-grid">

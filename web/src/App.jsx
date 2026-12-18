@@ -297,12 +297,12 @@ function ItemsTable({ results, items, onRemove, onCopy, onAddCR, onAddMaximAr, o
       </div>
       <div className="table-scroll">
         <table>
-          <thead><tr><th>Item</th><th>Tipo</th><th>Aplicação</th><th>Folhas</th><th>Largura</th><th>Altura</th><th>Qtd</th><th>Vidro</th><th>Tela</th><th>Persiana</th><th>Status</th><th>Ações</th></tr></thead>
+          <thead><tr><th>Item</th><th>Tipo</th><th>Local</th><th>Aplicação</th><th>Folhas</th><th>Largura</th><th>Altura</th><th>Qtd</th><th>Vidro</th><th>Tela</th><th>Persiana</th><th>Status</th><th>Ações</th></tr></thead>
           <tbody>
             {items.map((item, index) => (
               <tr key={item.id}>
                 <td><strong>{String(index + 1).padStart(2, '0')}</strong></td>
-                <td>{modelLabel(item)}</td>
+                <td>{modelLabel(item)}</td><td>{item.location || '—'}</td>
                 <td>{item.family === 'FX' ? 'Fixo' : item.family === 'MAXIM_AR' || item.application === 'JANELA' ? 'Janela' : 'Porta'}</td>
                 <td>{item.family === 'FX' ? '—' : item.leaf_count}</td>
                 <td>{item.width_mm}</td>
@@ -488,6 +488,7 @@ function MaximArModal({ onClose, onSave, options, item }) {
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
+            <label>Local<input type="text" value={form.location || ''} maxLength={100} placeholder="Ex.: sala" onChange={set('location')} /></label>
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Folhas<select value={form.leaf_count} onChange={set('leaf_count')}>{options.leaf_counts.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -635,6 +636,7 @@ function GrModal({ onClose, onSave, options, item }) {
           {validation && <div className="error-banner compact">⚠ {validation}</div>}
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
+            <label>Local<input type="text" value={form.location || ''} maxLength={100} placeholder="Ex.: sala" onChange={set('location')} /></label>
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Folhas<select value={form.leaf_count} onChange={set('leaf_count')}>{options.leaf_counts.map((value) => <option key={value} value={value}>{value}</option>)}</select></label>
@@ -762,6 +764,7 @@ function AddItemModal({ onClose, onSave, options, item }) {
 
           <FieldSection title="Medidas e sistema">
             <label>Largura (mm)<input type="number" min="1" value={form.width_mm} onChange={set('width_mm')} /></label>
+            <label>Local<input type="text" value={form.location || ''} maxLength={100} placeholder="Ex.: sala" onChange={set('location')} /></label>
             <label>Altura (mm)<input type="number" min="1" value={form.height_mm} onChange={set('height_mm')} /></label>
             <label>Quantidade<input type="number" min="1" value={form.quantity} onChange={set('quantity')} /></label>
             <label>Tipo de folha<select value={form.leaf_system} onChange={set('leaf_system')}>{options.leaf_systems.map((row) => <option key={row.value} value={row.value}>{row.label}</option>)}</select></label>
@@ -879,7 +882,7 @@ export default function App({ member, logout }) {
     if (!nextItems.length) { setData(null); setError(''); setLoading(false); return }
     setLoading(true); setError(''); setData(null)
     try {
-      const payload = { items: nextItems.map(({ id, profileColor, finish_key, ...item }) => ({ ...item, family: item.family || 'CR' })) }
+      const payload = { items: nextItems.map(({ id, location, profileColor, finish_key, ...item }) => ({ ...item, family: item.family || 'CR' })) }
       const result = await accountRequest('/company/calculate-all','POST',payload)
       if (version === calculationVersion.current) setData(result)
     } catch (err) {
@@ -1031,8 +1034,8 @@ export default function App({ member, logout }) {
           <Summary data={data} />
         </div>
       </main>
-      <ProductionOrderDialog persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
-      {fullQuoteOpen && <FullQuoteDialog backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
+      <ProductionOrderDialog isAdmin={member.role === 'ADMIN'} persistQuote={persistQuote} companyId={member.company_id} open={productionOrderOpen} close={() => setProductionOrderOpen(false)} items={items} quote={quote} apiUrl={API_URL} apiOnline={apiOnline} editing={modalOpen} />
+      {fullQuoteOpen && <FullQuoteDialog isAdmin={member.role === 'ADMIN'} backToItems={() => { setFullQuoteOpen(false); setSection('items') }} saving={saving} companyId={member.company_id} persistQuote={persistQuote} items={items} data={data} quote={quote} setQuote={setQuote} apiUrl={API_URL} money={money} modelLabel={modelLabel} close={() => setFullQuoteOpen(false)} />}
       {modalOpen && (modalFamily === 'MAXIM_AR'
         ? <MaximArModal onClose={() => { setModalOpen(false); setEditingItem(null) }} onSave={saveItem} options={maximArOptions} item={editingItem} />
         : modalFamily === 'FX'

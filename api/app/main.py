@@ -129,6 +129,18 @@ def company_images(image_store, destination, company_id):
 def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
     try:
         image_store = company_images(image_store, destination, payload.company_id)
+        findings = []
+        if payload.include_findings:
+            if not isinstance(destination, tuple) or destination[3]["role"] != "ADMIN":
+                raise HTTPException(403, "Apenas administradores podem incluir pendências.")
+            db, version_id, _, _ = destination
+            row = db.execute("SELECT snapshot->'calculation' AS calculation FROM quotation_versions WHERE id=%s",
+                             (version_id,)).fetchone()
+            calculation = row["calculation"] or {}
+            for warning in (calculation.get("purchase_plan") or {}).get("warnings", []):
+                findings.append(warning["message"])
+            for i, item in enumerate(calculation.get("items", []), 1):
+                findings.extend(f"Item {i}: {w['message']}" for w in item.get("warnings", []))
         cover = None
         if isinstance(destination, tuple):
             db, _, _, member = destination
@@ -140,7 +152,7 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
                 archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
                 image_store = MeisterQuoteImages(archive, payload.company_id)
                 directory = None
-            pdf, missing = render_quote(payload, image_store, directory, cover)
+            pdf, missing = render_quote(payload, image_store, directory if image_store is None else None, cover, findings)
 
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -162,8 +174,22 @@ def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depe
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+def document_images(destination=Depends(document_destination)):
+    if not isinstance(destination, tuple):
+        yield _production_image_store()
+        return
+    member = destination[3]
+    if member["slug"] not in {"menster", "meister"}:
+        local = company_images(_production_image_store(), destination, member["company_id"])
+        if local is not None:
+            yield local
+            return
+    with ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip") as archive:
+        yield MeisterQuoteImages(archive, member["company_id"])
+
+
 @app.post("/api/v1/production-orders/pdf-readiness", response_model=ProductionPdfReadiness)
-def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)) -> ProductionPdfReadiness:
+def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_store=Depends(document_images), destination=Depends(document_destination)) -> ProductionPdfReadiness:
     """Check review assets/findings; manufacturing release remains unavailable."""
     try:
         image_store = company_images(image_store, destination, payload.production_order.company_id)
@@ -174,7 +200,7 @@ def production_pdf_readiness_endpoint(payload: ProductionLayoutRequest, image_st
 
 
 @app.post("/api/v1/production-orders/pdf", responses={200: {"content": {"application/pdf": {}}}, 409: {"description": "Emissão para fabricação bloqueada"}})
-def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
+def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(document_images), destination=Depends(document_destination)):
     """Return private, non-cacheable review PDF; never an authorized production OP."""
     try:
         image_store = company_images(image_store, destination, payload.layout_request.production_order.company_id)
@@ -182,7 +208,9 @@ def production_pdf_endpoint(payload: ProductionPdfRequest, image_store=Depends(_
         readiness = production_pdf_readiness(layout, image_store=image_store)
         if payload.purpose == "PRODUCTION":
             raise HTTPException(status_code=409, detail={"code": "FABRICATION_BLOCKED", **readiness.model_dump(mode="json")})
-        result = render_production_pdf(layout, image_store=image_store, model_headings=pdf_model_headings(payload.layout_request))
+        if payload.include_findings and (not isinstance(destination, tuple) or destination[3]["role"] != "ADMIN"):
+            raise HTTPException(403, "Apenas administradores podem incluir pendências.")
+        result = render_production_pdf(layout, include_findings=payload.include_findings, image_store=image_store, model_headings=pdf_model_headings(payload.layout_request))
         if isinstance(destination, tuple):
             keep_document(destination, "op-conferencia", payload.layout_request.production_order.order_id, result.content, payload)
         return Response(content=result.content, media_type="application/pdf", headers={

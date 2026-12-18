@@ -37,9 +37,9 @@ export async function fetchProductionOrderReadiness(apiUrl, layoutRequest, optio
 }
 
 export async function fetchProductionOrderReview(apiUrl, layoutRequest, {
-  fetchImpl = globalThis.fetch, signal, headers = {},
+  fetchImpl = globalThis.fetch, signal, headers = {}, includeFindings = false,
 } = {}) {
-  const response = await post(apiUrl, 'pdf', { layout_request: layoutRequest, purpose: 'REVIEW' }, { fetchImpl, signal, headers })
+  const response = await post(apiUrl, 'pdf', { layout_request: layoutRequest, purpose: 'REVIEW', ...(includeFindings && { include_findings: true }) }, { fetchImpl, signal, headers })
   if (!response.headers.get('Content-Type')?.startsWith('application/pdf') ||
     response.headers.get('X-OP-Mode') !== 'REVIEW' ||
     response.headers.get('X-OP-Fabrication-Allowed') !== 'false') {

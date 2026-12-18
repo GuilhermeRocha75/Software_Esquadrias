@@ -41,6 +41,7 @@ _GEOMETRY_SHA = hashlib.sha256(canonical_json(_GEOMETRY).encode("utf-8")).hexdig
 
 
 class ProductionPdfRequest(OPModel):
+    include_findings: bool = False
     layout_request: ProductionLayoutRequest
     purpose: Literal["REVIEW", "PRODUCTION"] = "REVIEW"
 
@@ -316,9 +317,9 @@ class _Renderer:
             self.canvas.showPage()
         self.page_number += 1
         self.pages.append(PdfPageTrace(page_number=self.page_number, item_id=page.item_id, kind=kind))
-        self.text(18, 823, REVIEW_LABEL, 10, True)
-        self.text(18, 22, "Conferência B2 — pendências não resolvidas. Não utilizar para fabricação.", 6.4, True)
+        self.text(18, 823, f"Ordem de Produção {page.header.client_name or ''}".strip(), 10, True)
         self.text(440, 22, f"Página {self.page_number}", 6.4)
+        self.text(285, 11, "Orçamento elaborado com o software exclusivo da Meister.", 7)
         self.text(18, 11, f"Snapshot: {self.layout.layout_sha256[:24]} | {PDF_RENDERER_VERSION}", 5.2)
         if continuation or kind == "FINDINGS":
             self.y = 795
@@ -476,7 +477,7 @@ class _Renderer:
                 self.y -= 10
             self.y -= 7
 
-    def run(self):
+    def run(self, include_findings):
         for page in self.layout.pages:
             self.new_page(page)
             previous_kind = None
@@ -490,7 +491,8 @@ class _Renderer:
                         self.heading(kind, title)
                     self.row(page, row, kind, cells)
                     previous_kind = kind
-            self.findings(page)
+            if include_findings:
+                self.findings(page)
         self.canvas.save()
         return self.buffer.getvalue()
 
@@ -498,6 +500,7 @@ class _Renderer:
 def render_production_pdf(
     layout: ProductionLayoutDocument, *, image_store: ProductionImageStore | None = None,
     review_notes: tuple[PdfReviewNote, ...] = (),
+    include_findings: bool = True,
     model_headings: tuple[PdfModelHeading, ...] = (),
 ) -> ProductionPdfResult:
     """Render a saved B1 snapshot as a review PDF, returning bytes plus trace.
@@ -514,7 +517,7 @@ def render_production_pdf(
     if any(note.item_id not in pages for note in review_notes):
         raise ValueError("Nota de conferência referencia item inexistente.")
     renderer = _Renderer(layout, readiness, images, review_notes, model_headings)
-    content = renderer.run()
+    content = renderer.run(include_findings)
     identities = {(row.item_id, row.engine_position) for row in renderer.rows}
     expected = {(page.item_id, row.engine_position) for page in layout.pages for block in page.blocks for row in block.rows}
     if identities != expected:

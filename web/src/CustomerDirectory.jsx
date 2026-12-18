@@ -59,7 +59,7 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
       <label>Buscar cliente<input type="search" disabled={busy} value={query} onFocus={() => setExpanded(true)} onClick={() => setExpanded(true)} onChange={e => { setQuery(e.target.value); setExpanded(true) }}
         placeholder="Nome, código, CPF/CNPJ, e-mail, cidade ou telefone" /></label>
       {expanded && <ul>{matches.map(row => <li key={row.id}><button type="button" disabled={busy} onClick={() => choose(row)}>
-        {row.client_code} · {row.name} {row.city && '· ' + row.city}</button></li>)}</ul>}
+        <span className="search-code">{row.client_code}</span><strong>{row.name}</strong><span className="search-city">{row.city}</span></button></li>)}</ul>}
       {expanded && !matches.length && <span>Nenhum cliente encontrado.</span>}
     </form>
     <form id="customer-details" onSubmit={e => { e.preventDefault(); save() }}>{children}</form>

@@ -21,3 +21,9 @@
 .customer-page .history-delete { margin-left:auto; color:#923927; border-color:#dbb8b0; }
 .customer-page span[role="status"]:empty { display:none; }
 @media(max-width:600px) { .customer-page .history-actions button,.customer-page .section-footer button { flex:1 1 100%; } }
+
+.customer-search ul { border-radius: 10px; background: white; box-shadow: 0 5px 18px #173c521a; }
+.customer-search li button { display: flex; gap: .8rem; align-items: center; padding: .75rem 1rem; background: white; color: #16334b; border: 0; border-bottom: 1px solid #e0e9ef; border-radius: 0; }
+.customer-search li button:hover, .customer-search li button:focus-visible { background: #ebf4fa; }
+.search-code { background: #e7eff5; padding: .2rem .5rem; border-radius: .35rem; font-variant-numeric: tabular-nums; }
+.search-city { margin-left: auto; color: #496174; }

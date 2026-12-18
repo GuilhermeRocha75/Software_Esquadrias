@@ -16,17 +16,18 @@ function readMetadata(key) {
   } catch { return {} }
 }
 
-export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, editing, companyId, persistQuote }) {
+export default function ProductionOrderPanel({ isAdmin, items, quote, apiUrl, apiOnline, editing, companyId, persistQuote }) {
   const storageKey = `software-esquadrias-op-items:${companyId}`
   const [metadata, setMetadata] = useState(() => readMetadata(storageKey))
   const [excluded, setExcluded] = useState([])
+  const [includeFindings, setIncludeFindings] = useState(false)
   const [job, setJob] = useState(null)
   const [hadAttempt, setHadAttempt] = useState(false)
   const [link, setLink] = useState(null)
   const active = useRef(null)
   const selected = items.filter((item) => !excluded.includes(item.id)).map((item) => item.id)
   const { version, versionId, ...header } = quote
-  const revision = JSON.stringify([items, header, metadata, selected, editing, apiUrl])
+  const revision = JSON.stringify([items, header, metadata, selected, editing, apiUrl, includeFindings])
   const currentRevision = useRef(revision)
   currentRevision.current = revision
   const current = job?.revision === revision ? job : null
@@ -66,7 +67,7 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
       const saved = await persistQuote()
       const request = buildProductionLayoutRequest(items, { ...quote, number: saved.number }, selected, metadata, companyId)
       const result = await generateProductionOrderReview(apiUrl, request, {
-        signal: controller.signal, headers: documentHeaders(saved.versionId),
+        includeFindings, signal: controller.signal, headers: documentHeaders(saved.versionId),
         onReadiness: (readiness) => {
           if (isCurrent()) setJob({ revision, phase: 'GENERATING', readiness })
         },
@@ -86,7 +87,7 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
 
   return <section className="card op-card" aria-labelledby="op-title">
     <div className="section-head op-head">
-      <div><h2 id="op-title" className="section-title">Ordem de Produção de Conferência</h2>
+      <div><h2 id="op-title" className="section-title">Ordem de Produção {quote.client}</h2>
         <p>Use os itens cadastrados para comparar com o Excel. Fabricação bloqueada.</p></div>
       <div className="op-file-actions">
         <button className="primary" onClick={generate} disabled={busy || editing || apiOnline === false || !selected.length}>
@@ -99,7 +100,7 @@ export default function ProductionOrderPanel({ items, quote, apiUrl, apiOnline, 
       </div>
     </div>
     <div className="op-body">
-      <p className="op-review-mark">CONFERÊNCIA — NÃO FABRICAR</p>
+      {isAdmin && <label className="op-check"><input type="checkbox" checked={includeFindings} onChange={event => setIncludeFindings(event.target.checked)} /> Incluir página de pendências e divergências</label>}
       <p className="op-help">Selecione um ou vários itens. Identificação e cor do croqui não alteram os cálculos. A cor do croqui é a da esquadria, não a do arremate. Branco já vem selecionado; escolha Preto quando necessário.</p>
       <div className="op-selection-actions">
         <span>{selected.length} de {items.length} itens selecionados</span>
