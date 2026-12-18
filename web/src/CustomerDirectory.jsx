@@ -11,7 +11,7 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
   const term = normalize(query)
   const digits = term.replace(/\D/g,'')
   const matches = term ? rows.filter(row =>
-    [row.name,row.client_code,row.legacy_code,row.city,row.document_number,row.phone].some(v => normalize(v).includes(term)) ||
+    [row.name,row.client_code,row.legacy_code,row.email,row.street_address,row.uf,row.city,row.document_number,row.phone].some(v => normalize(v).includes(term)) ||
     (digits && /^[\d\s()./+\-]+$/.test(term) && [row.phone,row.document_number].some(v => String(v || '').replace(/\D/g,'').includes(digits)))) : rows
   const id = quote.customerId || ''
   useEffect(() => {
@@ -24,7 +24,8 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
     setQuery('')
     setMessage('')
     if (reset) resetItems()
-    setQuote(old => ({ ...old, ...(reset && { date: new Date().toLocaleDateString('sv-SE'), draftKey: crypto.randomUUID(), quotationId: null, version: 0, versionId: null, number: '', project: '', workCode: '', commercial: {}, fullPdf: {}, notes: '' }), customerId: row?.id || '', client: row?.name || '', city: row?.city || '',
+    setQuote(old => ({ ...old, ...(reset && { date: new Date().toLocaleDateString('sv-SE'), draftKey: crypto.randomUUID(), quotationId: null, version: 0, versionId: null, number: '', project: '', workAddress:'', workCity:'', workUf:'', technician:'', workCode: '', commercial: {}, fullPdf: {}, notes: '' }), customerId: row?.id || '', client: row?.name || '', city: row?.city || '',
+      email:row?.email || '', streetAddress:row?.street_address || '', uf:row?.uf || '', customerNotes:row?.customer_notes || '',
       phone: row?.phone || '', clientCode: row?.client_code || '', documentNumber: row?.document_number || '' }))
   }
   async function save(remove = false) {
@@ -39,6 +40,7 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
         select(null)
       } else {
         const saved = await accountRequest(path, id ? 'PUT' : 'POST', { name: quote.client, phone: quote.phone,
+          email:quote.email || '', street_address:quote.streetAddress || '', uf:quote.uf || '', customer_notes:quote.customerNotes || '',
           city: quote.city, client_code: quote.clientCode || '', document_number: quote.documentNumber || '' })
         setRows(list => [...list.filter(row => row.id !== saved.id), saved].sort((a,b) => a.name.localeCompare(b.name)))
         select(saved, false)
@@ -55,17 +57,17 @@ export default function CustomerDirectory({ quote, setQuote, resetItems, childre
       if (expanded && matches.length === 1) choose(matches[0])
     }}>
       <label>Buscar cliente<input type="search" disabled={busy} value={query} onFocus={() => setExpanded(true)} onClick={() => setExpanded(true)} onChange={e => { setQuery(e.target.value); setExpanded(true) }}
-        placeholder="Nome, código, CPF/CNPJ, cidade ou telefone" /></label>
+        placeholder="Nome, código, CPF/CNPJ, e-mail, cidade ou telefone" /></label>
       {expanded && <ul>{matches.map(row => <li key={row.id}><button type="button" disabled={busy} onClick={() => choose(row)}>
-        {row.client_code} · {row.name} {row.city && '· ' + row.city}</button></li>)}</ul>}
+        <span className="search-code">{row.client_code}</span><strong>{row.name}</strong><span className="search-city">{row.city}</span></button></li>)}</ul>}
       {expanded && !matches.length && <span>Nenhum cliente encontrado.</span>}
     </form>
-    {children}
+    <form id="customer-details" onSubmit={e => { e.preventDefault(); save() }}>{children}</form>
     <div className="section-footer">
       <button className="secondary" disabled={busy} onClick={() => select(null)}>Novo Cliente</button>
-      <button className="primary" disabled={busy || !quote.client.trim()} onClick={() => save()}>Salvar cliente</button>
+      <button className="primary" type="submit" form="customer-details" disabled={busy || !quote.client.trim()}>Salvar cliente</button>
       {id && <button className="secondary" disabled={busy} onClick={() => save(true)}>Excluir cliente</button>}
-      <button className="primary" disabled={busy} onClick={onContinue}>Continuar para itens →</button>
+      <button className="primary" disabled={busy} onClick={() => { if (document.getElementById('customer-details').reportValidity()) onContinue() }}>Continuar para itens →</button>
     </div>
     <span role="status">{message}</span>
   </>

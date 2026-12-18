@@ -32,6 +32,13 @@ class QuotePdf(BaseModel):
     work_code: str = Field(default="", max_length=100)
     phone: str = Field(default="", max_length=300)
     city: str = Field(default="", max_length=300)
+    email: str = Field(default="", max_length=254)
+    street_address: str = Field(default="", max_length=300)
+    uf: str = Field(default="", max_length=2)
+    work_address: str = Field(default="", max_length=300)
+    work_city: str = Field(default="", max_length=200)
+    work_uf: str = Field(default="", max_length=2)
+    technician: str = Field(default="", max_length=180)
     project: str = Field(default="", max_length=300)
     date: str = Field(default="", max_length=40)
     notes: str = Field(default="", max_length=5000)
@@ -86,7 +93,10 @@ def render_quote(payload, store=None, directory=None, cover_image=None, findings
 
     story = [PageBreak(), paragraph(f"Orçamento {payload.client}", 21, True), paragraph("   |   ".join(filter(None, [f"Nº {payload.number}", payload.date]))),
              Spacer(1, 10), paragraph(payload.client, 14, True)]
-    for label, value in [("Código do cliente", payload.client_code), ("Telefone", payload.phone), ("Cidade", payload.city), ("Obra", payload.project), ("Código da obra", payload.work_code)]:
+    for label, value in [("Código do cliente", payload.client_code), ("Telefone", payload.phone), ("E-mail", payload.email), ("Endereço", payload.street_address),
+                         ("Cidade", " / ".join(filter(None,[payload.city,payload.uf]))), ("Obra", payload.project), ("Código da obra", payload.work_code),
+                         ("Endereço da obra", payload.work_address), ("Cidade da obra", " / ".join(filter(None,[payload.work_city,payload.work_uf]))),
+                         ("Responsável técnico", payload.technician)]:
         if value:
             story.append(paragraph(f"{label}: {value}"))
     story.append(Spacer(1, 12))

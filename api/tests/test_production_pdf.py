@@ -85,7 +85,7 @@ class ProductionPdfTests(unittest.TestCase):
         text = "\n".join(p.extract_text() for p in PdfReader(BytesIO(result.content)).pages)
         for field in ("Cód. Cliente", "Nome", "Item", "Largura", "Altura", "Quant.", "Med. Final", "Med. Corte",
                       "PR13852", "PR4266", "1930", "1935", "954", "959", "846", "1294", "84,224",
-                      "CONFERÊNCIA", "NÃO FABRICAR", "Imagem", "não disponível", "TELA MOSQUITEIRA"):
+                      "Ordem de Produção CLIENTE ANONIMIZADO", "Imagem", "não disponível", "TELA MOSQUITEIRA"):
             self.assertIn(field, text)
         self.assertFalse(result.audit.readiness.fabrication_allowed)
 

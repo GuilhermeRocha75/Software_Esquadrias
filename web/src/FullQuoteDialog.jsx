@@ -24,7 +24,7 @@ function PdfActions({ payload, apiUrl, number, persistQuote }) {
     setResult(null)
     try {
       const saved = await persistQuote()
-      const document = { ...JSON.parse(payload), number: saved.number }
+      const document = { ...JSON.parse(payload), number: saved.number, work_code: saved.workCode || '' }
       const response = await fetch(apiUrl + '/api/v1/quotes/full-pdf', {
         method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', ...documentHeaders(saved.versionId) }, body: JSON.stringify(document),
       })
@@ -95,8 +95,11 @@ export default function FullQuoteDialog({ isAdmin, backToItems, saving, quote, s
       const metadata = Object.fromEntries(items.map(item => [item.id, { finishKey: colors[item.id] || item.finish_key }]))
       const request = buildProductionLayoutRequest(items, quote, items.map(item => item.id), metadata, companyId)
       payload = JSON.stringify({
-        include_findings: !!(isAdmin && options.includeFindings), company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
-        project: quote.project, client_code: quote.clientCode || '', work_code: quote.workCode || '',
+        include_findings: !!(isAdmin && options.includeFindings),
+        company_id: companyId, client: quote.client, number: quote.number, city: quote.city, phone: quote.phone,
+        email:quote.email || '', street_address:quote.streetAddress || '', uf:quote.uf || '',
+        work_address:quote.workAddress || '', work_city:quote.workCity || '', work_uf:quote.workUf || '',
+        technician:quote.technician || '', project: quote.project || '', client_code: quote.clientCode || '', work_code: quote.workCode || '',
         date: (quote.date || '').split('-').reverse().join('/'), notes: [...noteOptions.filter(note => selectedNotes.includes(note)), options.customNotesEnabled && options.customNotes?.trim()].filter(Boolean).join('\n'),
         payment: options.payment || '', delivery: options.delivery || '', validity: options.validity || '',
         installation: result.installation, lines: request.production_order.items.map((entry, i) => ({

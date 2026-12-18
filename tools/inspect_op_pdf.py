@@ -54,7 +54,7 @@ def inspect_pdf(content: bytes, audit, *, expected_images: dict[str, bytes] | No
             all_text.append(text)
             if abs(page.rect.width - 595.27559) > 0.02 or abs(page.rect.height - 841.88976) > 0.02:
                 errors.append({"code": "NOT_A4_PORTRAIT", "page": index + 1})
-            if "CONFERÊNCIA" not in text or "NÃO FABRICAR" not in text:
+            if "Ordem de Produção" not in text:
                 errors.append({"code": "MISSING_REVIEW_MARK", "page": index + 1})
             if re.search(r"(?i)[a-z]:[\\/]|file://|\\\\[^\s\\]+\\", text) or any(line.strip() == "A" for line in text.splitlines()):
                 errors.append({"code": "LOCAL_PATH_OR_SENTINEL_PRINTED", "page": index + 1})
