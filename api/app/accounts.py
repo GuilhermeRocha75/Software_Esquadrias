@@ -33,6 +33,10 @@ class Credentials(BaseModel):
 
 
 class Customer(BaseModel):
+    email: str = Field(default="", max_length=254, pattern=r"^$|^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    street_address: str = Field(default="", max_length=300)
+    uf: str = Field(default="", pattern=r"^(|AC|AL|AP|AM|BA|CE|DF|ES|GO|MA|MT|MS|MG|PA|PB|PR|PE|PI|RJ|RN|RS|RO|RR|SC|SP|SE|TO)$")
+    customer_notes: str = Field(default="", max_length=3000)
     name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
     phone: str = Field(default="", max_length=100)
     city: str = Field(default="", max_length=200)
@@ -95,7 +99,7 @@ def logout(authorization: str = Header(), member=Depends(session), db=Depends(co
     db.execute("DELETE FROM login_sessions WHERE token_digest=%s", (digest(authorization.split()[1]),))
 
 
-COLUMNS = "id,name,phone,city,client_code,document_number,legacy_code"
+COLUMNS = "id,name,phone,city,client_code,document_number,legacy_code,email,street_address,uf,customer_notes"
 
 
 @router.get("/customers")
@@ -126,16 +130,19 @@ def customer(customer_id: UUID, member=Depends(session), db=Depends(connection))
 def create(data: Customer, member=Depends(writer), db=Depends(connection)):
     code = db.execute("UPDATE companies SET next_customer=next_customer+1 WHERE id=%s RETURNING next_customer",
                       (member["company_id"],)).fetchone()["next_customer"]
-    return db.execute(f"""INSERT INTO customers(company_id,name,phone,city,client_code,document_number)
-        VALUES (%s,%s,%s,%s,%s,%s) RETURNING {COLUMNS}""",
-        (member["company_id"], data.name, data.phone, data.city, str(code), data.document_number)).fetchone()
+    return db.execute(f"""INSERT INTO customers(company_id,name,phone,city,client_code,document_number,email,street_address,uf,customer_notes)
+        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING {COLUMNS}""",
+        (member["company_id"], data.name, data.phone, data.city, str(code), data.document_number,data.email,data.street_address,data.uf,data.customer_notes)).fetchone()
 
 
 @router.put("/customers/{customer_id}")
 def update(customer_id: UUID, data: Customer, member=Depends(writer), db=Depends(connection)):
-    return found(db.execute(f"""UPDATE customers SET name=%s,phone=%s,city=%s,document_number=%s
+    return found(db.execute(f"""UPDATE customers SET name=%s,phone=%s,city=%s,document_number=%s,
+        email=coalesce(%s,email),street_address=coalesce(%s,street_address),uf=coalesce(%s,uf),customer_notes=coalesce(%s,customer_notes)
         WHERE company_id=%s AND id=%s RETURNING {COLUMNS}""",
-        (data.name, data.phone, data.city, data.document_number, member["company_id"], customer_id)).fetchone())
+        (data.name, data.phone, data.city, data.document_number,
+         *(getattr(data, key) if key in data.model_fields_set else None for key in ("email","street_address","uf","customer_notes")),
+         member["company_id"], customer_id)).fetchone())
 
 
 @router.delete("/customers/{customer_id}", status_code=204)
