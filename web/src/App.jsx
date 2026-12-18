@@ -9,6 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 
 import HomeNavigation from './HomeNavigation.jsx'
 import './home.css'
+import './customer-page.css'
 import FixoModal, { fallbackFixoOptions } from './FixoModal.jsx'
 import { apiBaseUrl, monitorApiHealth } from './apiHealth.js'
 import FullQuoteDialog from './FullQuoteDialog.jsx'
@@ -238,6 +239,20 @@ function maskField(value, key) {
   return result
 }
 
+const brazilStates = {
+  AC:'Acre', AL:'Alagoas', AP:'Amapá', AM:'Amazonas', BA:'Bahia', CE:'Ceará', DF:'Distrito Federal',
+  ES:'Espírito Santo', GO:'Goiás', MA:'Maranhão', MT:'Mato Grosso', MS:'Mato Grosso do Sul',
+  MG:'Minas Gerais', PA:'Pará', PB:'Paraíba', PR:'Paraná', PE:'Pernambuco', PI:'Piauí',
+  RJ:'Rio de Janeiro', RN:'Rio Grande do Norte', RS:'Rio Grande do Sul', RO:'Rondônia',
+  RR:'Roraima', SC:'Santa Catarina', SP:'São Paulo', SE:'Sergipe', TO:'Tocantins',
+}
+function StateField({ label, value, onChange }) {
+  return <label>{label}<select value={value || ''} onChange={onChange}>
+    <option value="">Selecione a UF</option>
+    {Object.entries(brazilStates).map(([uf,name]) => <option key={uf} value={uf}>{uf} — {name}</option>)}
+  </select></label>
+}
+
 function ClientCard({ quote, setQuote, nextCode }) {
   const set = (key) => (event) => setQuote((prev) => ({ ...prev, [key]: ['phone','documentNumber'].includes(key) ? maskField(event.target.value,key) : event.target.value }))
   return (
@@ -247,11 +262,22 @@ function ClientCard({ quote, setQuote, nextCode }) {
         <label>Cliente *<input maxLength="200" value={quote.client} onChange={set('client')} /></label>
         <label>CPF / CNPJ<input inputMode="numeric" placeholder="000.000.000-00" maxLength="18" value={quote.documentNumber || ''} onChange={set('documentNumber')} /></label>
         <label>Telefone<input type="tel" placeholder="(00) 999-9999" value={quote.phone} onChange={set('phone')} /></label>
-        <label>Cidade<input value={quote.city} onChange={set('city')} /></label>
+        <label>E-mail<input type="email" pattern={String.raw`[^@\s]+@[^@\s]+\.[^@\s]+`} maxLength={254} placeholder="nome@empresa.com.br" value={quote.email || ''} onChange={set('email')}/></label>
+        <label className="address-wide">Endereço do cliente<input maxLength={300} value={quote.streetAddress || ''} onChange={set('streetAddress')}/></label>
+        <label>Cidade<input maxLength={200} value={quote.city} onChange={set('city')} /></label>
+        <StateField label="UF do cliente" value={quote.uf} onChange={set('uf')}/>
+        <label className="customer-notes">Observações do cliente<textarea rows="3" maxLength={3000} value={quote.customerNotes || ''} onChange={set('customerNotes')}/></label>
         <label>Data *<input type="date" value={quote.date} onChange={set('date')} /></label>
-        <label>Obra<input maxLength="200" value={quote.project} onChange={set('project')} /></label>
         <label>Código do cliente<input disabled placeholder="Automático ao salvar o cliente" value={quote.customerId ? quote.clientCode : nextCode} /></label>
         <label>Nº do orçamento *<input disabled value={quote.number} placeholder="Automático ao salvar o orçamento" /></label>
+      </div>
+      <h2 className="work-heading">Dados da obra</h2>
+      <div className="form-grid">
+        <label>Obra<input maxLength={200} placeholder="Opcional" value={quote.project || ''} onChange={set('project')}/></label>
+        <label className="address-wide">Endereço da obra<input maxLength={300} value={quote.workAddress || ''} onChange={set('workAddress')}/></label>
+        <label>Cidade da obra<input maxLength={200} value={quote.workCity || ''} onChange={set('workCity')}/></label>
+        <StateField label="UF da obra" value={quote.workUf} onChange={set('workUf')}/>
+        <label>Responsável técnico<input maxLength={180} value={quote.technician || ''} onChange={set('technician')}/></label>
         <label>Código da obra<input disabled placeholder="Automático ao salvar a obra" value={quote.workCode || ''} /></label>
       </div>
     </section>
@@ -903,7 +929,6 @@ export default function App({ member, logout }) {
   async function persistQuote() {
     if (savingRef.current) throw new Error('Salvamento em andamento.')
     if (!quote.customerId) throw new Error('Salve ou selecione o cliente na carteira.')
-    if (!quote.project?.trim()) throw new Error('Preencha o nome da obra no cadastro do cliente.')
     if (items.length && !data) throw new Error('Aguarde ou recalcule os itens antes de salvar.')
     savingRef.current = true
     setSaving(true)
@@ -993,12 +1018,12 @@ export default function App({ member, logout }) {
             )}</nav>
           </> : <div className="section-body">
             <h1 ref={sectionHeading} tabIndex={-1}>{groups[section] ? 'Pedido de ' + groups[section][0].toLowerCase() : section === 'client' ? 'Cadastro de Cliente' : 'Itens do orçamento'}</h1>
-            {groups[section] ? <MaterialOrders group={section} data={data} quote={quote} money={money} number={number} /> : section === 'client' ? <>
+            {groups[section] ? <MaterialOrders group={section} data={data} quote={quote} money={money} number={number} /> : section === 'client' ? <div className="customer-page">
               <CustomerDirectory resetItems={clearItems} quote={quote} setQuote={setQuote} onContinue={() => setSection('items')}>
                 <ClientCard nextCode={nextCode} quote={quote} setQuote={setQuote} />
               </CustomerDirectory>
-              {quote.customerId && <ClientHistory customerId={quote.customerId} versionId={quote.versionId} openVersion={openVersion} />}
-            </> : <>
+              {quote.customerId && <ClientHistory key={quote.customerId} customerId={quote.customerId} versionId={quote.versionId} openVersion={openVersion} />}
+            </div> : <>
               <ItemsTable results={data?.items} items={items} onRemove={removeItem} onCopy={copyItem} onAddCR={openNewCR} onAddMaximAr={openNewMaximAr} onAddGr={openNewGr} onAddFixo={openNewFixo} onEdit={openEdit} calculated={Boolean(data) && !loading && !error} />
               <div className="section-footer"><button className="primary" onClick={() => openDocument(setFullQuoteOpen)}>Visualizar Orçamento Completo</button><button className="secondary" onClick={() => openDocument(setProductionOrderOpen)}>Ordem de Produção de Conferência</button></div>
             </>}
