@@ -20,6 +20,9 @@ def prepare(db):
     if not db.execute("SELECT to_regclass('quotation_documents')").fetchone()[0]:
         db.execute((ROOT / "002_customer_history.sql").read_text(encoding="utf-8"))
 
+    if not db.execute("SELECT to_regclass('ix_quote_customer_history')").fetchone()[0]:
+        db.execute((ROOT / "003_customer_address.sql").read_text(encoding="utf-8"))
+
     db.execute("ALTER TABLE app_users ADD COLUMN IF NOT EXISTS initial_password boolean NOT NULL DEFAULT false")
     db.execute("ALTER TABLE app_users ALTER COLUMN initial_password SET DEFAULT true")
 
