@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import os
-from contextlib import ExitStack
 from zipfile import ZipFile
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Depends
@@ -125,8 +124,22 @@ def company_images(image_store, destination, company_id):
     return None
 
 
+def document_images(destination=Depends(document_destination)):
+    if not isinstance(destination, tuple):
+        yield _production_image_store()
+        return
+    member = destination[3]
+    if member["slug"] not in {"fenster", "menster", "meister"}:
+        local = company_images(_production_image_store(), destination, member["company_id"])
+        if local is not None:
+            yield local
+            return
+    with ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip") as archive:
+        yield MeisterQuoteImages(archive, member["company_id"])
+
+
 @app.post("/api/v1/quotes/full-pdf", response_class=Response)
-def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_store), destination=Depends(document_destination)):
+def full_quote_pdf(payload: QuotePdf, image_store=Depends(document_images), destination=Depends(document_destination)):
     try:
         image_store = company_images(image_store, destination, payload.company_id)
         findings = []
@@ -147,12 +160,7 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
             config = read_config(db, member["company_id"])
             cover = config.cover or (None if member["slug"] == "fenster" else "")
         directory = os.getenv("ORC_CROQUIS_DIR") or str(_LOCAL_IMAGE_MANIFEST.parents[2] / "CROQUIS")
-        with ExitStack() as resources:
-            if isinstance(destination, tuple) and member["slug"] in {"menster", "meister"}:
-                archive = resources.enter_context(ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip"))
-                image_store = MeisterQuoteImages(archive, payload.company_id)
-                directory = None
-            pdf, missing = render_quote(payload, image_store, directory if image_store is None else None, cover, findings)
+        pdf, missing = render_quote(payload, image_store, directory if image_store is None else None, cover, findings)
 
     except (OSError, ValueError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
@@ -166,26 +174,13 @@ def full_quote_pdf(payload: QuotePdf, image_store=Depends(_production_image_stor
 
 
 @app.post("/api/v1/production-orders/layout-preview", response_model=ProductionLayoutDocument)
-def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depends(_production_image_store)) -> ProductionLayoutDocument:
+def preview_production_layout(payload: ProductionLayoutRequest, image_store=Depends(document_images), destination=Depends(document_destination)) -> ProductionLayoutDocument:
     """Prepare B1 header/images/source ordering and blocks, without rendering PDF."""
     try:
+        image_store = company_images(image_store, destination, payload.production_order.company_id)
         return prepare_production_layout(payload, image_store=image_store)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
-def document_images(destination=Depends(document_destination)):
-    if not isinstance(destination, tuple):
-        yield _production_image_store()
-        return
-    member = destination[3]
-    if member["slug"] not in {"menster", "meister"}:
-        local = company_images(_production_image_store(), destination, member["company_id"])
-        if local is not None:
-            yield local
-            return
-    with ZipFile(Path(__file__).resolve().parents[2] / "croquis_meister.zip") as archive:
-        yield MeisterQuoteImages(archive, member["company_id"])
 
 
 @app.post("/api/v1/production-orders/pdf-readiness", response_model=ProductionPdfReadiness)
